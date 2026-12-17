@@ -41,6 +41,42 @@ Rename the Hazards page to **Reports** and make it the one place to follow every
 
 Check: filter to one district and High severity. The summary, map, list and count all agree.
 
+## Presentation build
+
+We present on 18 December 2026. **Parts 2 to 5 are paused** until these three AI features are done. Build one at a time. After each: run the tests, commit, stop, and say how to check it in under 5 steps.
+
+Rules for all three:
+
+- Use our Groq model through `ai.py`. Save answers, so the same question is never sent twice.
+- Groq allows 100 requests a day and 8,000 tokens a minute. One photo uses 2,048 tokens, with at most 3 photos in a request. Use fake AI answers in tests. Ask us before any real Groq call.
+- Accept only values from our own lists. Code does all counting and ranking. The AI never invents numbers or changes a status.
+- If Groq fails, say so plainly. Never show a made-up AI answer.
+- Photos, recordings, descriptions and translations stay officer-only.
+- Keep old reports and the current design.
+
+### 1. AI repair check (officers)
+
+- On a hazard with a photo, add "Check a repair": upload an after photo, shrunk like report photos.
+- Send the original and after photos together. The AI returns one result: Looks repaired, Still damaged, Different place, or Cannot tell, plus one short reason.
+- Show both photos side by side with "AI suggests". The officer decides and changes the status.
+- Save the after photo, result, reason and time. Delete the photo when the hazard is deleted.
+
+### 2. Ask RoadWatch (officers, top of the Reports page)
+
+- A question box with 3 example buttons, such as "What should we repair first in Lilongwe?"
+- The AI only turns the question into our existing filters. Check them, then apply them to the page so the map and list match.
+- Code ranks open hazards using severity, number of reports and days open. Keep the weights together as settings and show the reasons beside each place.
+- Send the AI only the top 5 with type, severity, district, landmark, report count and days open. It writes a summary of at most 80 words using only those facts.
+- Add "Copy repair brief". Say it is a planning aid, not an engineering inspection.
+- If the question is not about our reports, say what can be asked.
+
+### 3. Smarter reporting (in the same single AI request as today)
+
+- Also return: who is most at risk (drivers, motorcyclists, cyclists, pedestrians), one short safety tip, an English version if the description is in Chichewa, and whether a face or number plate is visible.
+- Show the risk and tip to the reporter. If a face or plate may be visible, ask them to choose another photo, but let them continue.
+- Officers see the original words with "AI translation, may contain mistakes" beside the English.
+- Old saved AI answers must not break.
+
 ## Part 2. Make the app easier to follow
 
 - Menu: **Home, Report, Drive, Reports**, and a smaller Officer login.
@@ -126,7 +162,10 @@ Ask us before each one. Do them in this order.
 
 After each part, update `README.md` with what was built and its limits, and tick it here only after we say it works.
 
-- [ ] Part 1. Reports page with filters
+- [x] Part 1. Reports page with filters
+- [ ] Presentation build 1. AI repair check
+- [ ] Presentation build 2. Ask RoadWatch
+- [ ] Presentation build 3. Smarter reporting
 - [ ] Part 2. Easier to follow
 - [ ] Part 3. Destination and routes
 - [ ] Part 4. Accidents
