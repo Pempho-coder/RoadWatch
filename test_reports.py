@@ -1,10 +1,12 @@
 """Tests for districts and the Reports page. Run with:  python -m unittest
 They use a temporary database, so your real reports are never touched. They never call Groq."""
+import io
 import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from unittest import mock
 
 import ai
 import db
@@ -22,6 +24,8 @@ with closing(sqlite3.connect(db.DB_FILE)) as con, con:
 
 import app  # noqa: E402  (it must start after the temporary database is ready)
 import districts  # noqa: E402
+
+app.UPLOADS = Path(_folder.name)  # test photos never go into the real uploads folder
 
 
 class Districts(unittest.TestCase):
@@ -86,6 +90,72 @@ class Reports(unittest.TestCase):
         page = self.web.get("/reports").get_data(as_text=True)
         self.assertIn('id="download"', page)
         self.assertIn("<option>Rejected</option>", page)
+
+
+def fake_groq(content):
+    return mock.patch("ai.call_groq", return_value={"choices": [{"message": {"content": content}}]})
+
+
+class RepairCheck(unittest.TestCase):
+    """Uses fake AI answers, so Groq is never called."""
+    def setUp(self):
+        app._recent.clear()
+        key = mock.patch("ai.has_key", return_value=True)
+        key.start()
+        self.addCleanup(key.stop)
+        self.web = app.app.test_client()
+        self.name = self.id().encode()  # makes this test's photos different from the others
+        self.hazard = self.web.post("/api/reports", data={
+            "landmark": "Bridge", "lat": "-15.38", "lng": "35.31", "hazard_type": "Other", "severity": "Low",
+            "photo": self.photo(b"before")}).get_json()["hazard"]
+        self.web.post("/api/login", data={"password": "test-password"})
+
+    def photo(self, words):
+        return io.BytesIO(b"\xff\xd8\xff" + self.name + words), "photo.jpg"
+
+    def check(self, web=None):
+        return (web or self.web).post(f"/api/hazards/{self.hazard}/repair", data={"photo": self.photo(b"after")})
+
+    def saved(self, web=None):
+        return [h for h in (web or self.web).get("/api/hazards").get_json() if h["id"] == self.hazard][0]
+
+    def test_result_is_saved_and_status_stays(self):
+        with fake_groq('{"result": "Looks repaired", "reason": "The hole is filled."}') as groq:
+            self.assertEqual(self.check().status_code, 201)
+            self.check()
+        self.assertEqual(groq.call_count, 1)  # the same two photos are only sent once
+        parts = groq.call_args.kwargs["json"]["messages"][1]["content"]
+        self.assertEqual([p["type"] for p in parts], ["text", "image_url", "text", "image_url"])
+        hazard = self.saved()
+        self.assertEqual(hazard["status"], "Reported")
+        self.assertEqual((hazard["repairs"][0]["result"], hazard["repairs"][0]["reason"]),
+                         ("Looks repaired", "The hole is filled."))
+
+    def test_bad_answers_and_failures_save_nothing(self):
+        for content in ('{"result": "Perfect"}', "not json", "[]", "null"):
+            with fake_groq(content):
+                self.assertEqual(self.check().status_code, 503)
+        with mock.patch("ai.call_groq", side_effect=ai.AIError("Groq is down.")):
+            self.assertIn("Groq is down.", self.check().get_json()["error"])
+        self.assertEqual(self.saved()["repairs"], [])
+
+    def test_public_cannot_check_or_see(self):
+        with fake_groq('{"result": "Cannot tell", "reason": "Dark."}') as groq:
+            public = app.app.test_client()
+            self.assertEqual(self.check(public).status_code, 403)
+            groq.assert_not_called()
+            self.check()
+        self.assertNotIn("repairs", self.saved(public))
+        self.assertEqual(public.get(f"/uploads/{self.saved()['repairs'][0]['after_photo']}").status_code, 403)
+
+    def test_delete_removes_after_photo(self):
+        with fake_groq('{"result": "Still damaged", "reason": "The hole is there."}'):
+            self.check()
+        photo = app.UPLOADS / self.saved()["repairs"][0]["after_photo"]
+        self.assertTrue(photo.exists())
+        self.web.post(f"/api/hazards/{self.hazard}/delete")
+        self.assertFalse(photo.exists())
+        self.assertEqual(db.read("SELECT * FROM repairs WHERE hazard_id = ?", (self.hazard,)), [])
 
 
 if __name__ == "__main__":

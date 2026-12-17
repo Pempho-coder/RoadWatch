@@ -15,22 +15,13 @@ async function showAiStatus() {
 }
 showAiStatus();
 
-// ----- Photo: made smaller first, so it uploads quickly. This also removes hidden location data. -----
+// ----- Photo -----
 $("photo").onchange = async () => {
   const file = $("photo").files[0];
   if (!file) return;
   show("");
   try {
-    const picture = await createImageBitmap(file);
-    const scale = Math.min(1, 1024 / Math.max(picture.width, picture.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(picture.width * scale));
-    canvas.height = Math.max(1, Math.round(picture.height * scale));
-    const pen = canvas.getContext("2d");
-    pen.fillStyle = "#fff";
-    pen.fillRect(0, 0, canvas.width, canvas.height);
-    pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
-    photo = await new Promise(done => canvas.toBlob(done, "image/jpeg", 0.85));
+    photo = await shrinkPhoto(file);
     $("preview").src = URL.createObjectURL(photo);
     $("preview").hidden = false;
     $("photoText").textContent = "Change photo";

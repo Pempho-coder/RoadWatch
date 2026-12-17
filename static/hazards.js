@@ -67,6 +67,54 @@ function officerTools(h) {
   return tools;
 }
 
+// ----- Repair check: the AI compares two photos, and the officer decides -----
+function photoFigure(name, words) {
+  const figure = make("figure"), link = make("a"), img = make("img");
+  link.href = img.src = `/uploads/${name}`;
+  link.target = "_blank";
+  img.alt = `${words} photo`;
+  link.append(img);
+  figure.append(link, make("figcaption", "", words));
+  return figure;
+}
+
+function repairCheck(h) {
+  const box = make("div", "repair");
+  for (const r of h.repairs || []) {
+    const photos = make("div", "pair");
+    photos.append(photoFigure(r.before_photo, "Before"), photoFigure(r.after_photo, "After"));
+    box.append(photos, make("p", "suggests", `AI suggests: ${r.result}`), make("p", "", r.reason),
+      make("p", "hint", `Checked ${r.created}. The AI can be wrong. Look at both photos, then change the status yourself.`));
+  }
+  const file = make("input"), button = make("button", "secondary", h.repairs?.length ? "Check another photo" : "Check a repair");
+  const words = make("p", "hint", "Add a photo taken after the repair, from the same spot. Both photos are sent to Groq.");
+  file.type = "file";
+  file.accept = "image/*";
+  file.hidden = true;
+  button.type = "button";
+  words.setAttribute("role", "status");
+  button.onclick = () => file.click();
+  file.onchange = async () => {
+    if (!file.files[0]) return;
+    button.disabled = true;
+    words.textContent = "The AI is comparing the photos.";
+    try {
+      let photo;
+      try { photo = await shrinkPhoto(file.files[0]); } catch { throw new Error("That photo could not be opened. Try a JPG or PNG photo."); }
+      const body = new FormData();
+      body.append("photo", photo, "after.jpg");
+      await api(`/api/hazards/${h.id}/repair`, { method: "POST", body });
+      await load();
+    } catch (err) {
+      words.textContent = err.message;
+      button.disabled = false;
+      file.value = "";
+    }
+  };
+  box.append(button, file, words);
+  return box;
+}
+
 async function act(change) {
   show("");
   try { await change(); } catch (err) { show(err.message); }
@@ -88,6 +136,7 @@ function card(h, heading) {
   words.append(title, make("p", "", `${h.landmark}. ${h.district === "Unknown" ? "District unknown" : h.district}. ${people}.`),
     make("p", "hint", `${h.status}, updated ${h.updated}. Last reported ${h.last_report}.`), find);
   (h.reports || []).forEach(r => words.append(reportDetail(r)));
+  if (CONFIG.officer && (h.reports || []).some(r => r.photo)) words.append(repairCheck(h));
   row.append(words);
   if (CONFIG.officer) row.append(officerTools(h));
   return row;

@@ -18,6 +18,11 @@ CREATE TABLE IF NOT EXISTS reports (
     created TEXT NOT NULL, description TEXT, landmark TEXT, lat REAL, lng REAL,
     hazard_type TEXT, severity TEXT, photo TEXT, audio TEXT,
     ai_type TEXT, ai_severity TEXT, ai_reason TEXT, ai_source TEXT);
+CREATE TABLE IF NOT EXISTS repairs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    hazard_id INTEGER NOT NULL REFERENCES hazards(id),
+    before_photo TEXT NOT NULL, after_photo TEXT NOT NULL,
+    result TEXT NOT NULL, reason TEXT NOT NULL, created TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS ai_answers (question TEXT PRIMARY KEY, answer TEXT NOT NULL);
 """
 

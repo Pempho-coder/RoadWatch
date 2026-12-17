@@ -43,6 +43,10 @@ To try warnings without moving, open **Test drive without moving** on the Drive 
 - "Today", "7 days" and "30 days" use the latest report of a hazard. 7 days means today and the 6 days before it.
 - The filters are in the page address, so you can share a filtered view. Old `/hazards` links still work.
 
+## AI repair check
+
+On a hazard with a photo, an officer can press **Check a repair** and add a photo taken afterwards. The AI compares it with the newest report photo and suggests Looks repaired, Still damaged, Different place or Cannot tell. It never changes the status. If Groq fails, nothing is saved and no answer is shown. We have not measured how often it is right. Each check sends two photos, about 4,100 of Groq's 8,000 tokens a minute, so wait a minute between checks.
+
 ## Rules
 
 - Only Verified and In progress hazards give warnings.

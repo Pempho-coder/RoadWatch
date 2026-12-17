@@ -331,8 +331,10 @@ def list_hazards():
         " CASE h.severity WHEN 'High' THEN 0 WHEN 'Medium' THEN 1 ELSE 2 END, h.id DESC", (officer,))
     if officer:
         reports = db.read("SELECT * FROM reports ORDER BY id DESC")
+        repairs = db.read("SELECT * FROM repairs ORDER BY id DESC")
         for h in hazards:
             h["reports"] = [r for r in reports if r["hazard_id"] == h["id"]]
+            h["repairs"] = [r for r in repairs if r["hazard_id"] == h["id"]]
     return jsonify(hazards)
 
 
@@ -349,10 +351,37 @@ def change_hazard(hazard_id):
     return jsonify(ok=True)
 
 
+@app.post("/api/hazards/<int:hazard_id>/repair")
+@officer_only
+def check_repair(hazard_id):
+    """The AI compares the newest report photo with an after photo. It never changes the status."""
+    after = read_photo()
+    if not after:
+        raise Problem("Choose a photo of the place after the repair.")
+    newest = db.read("SELECT photo FROM reports WHERE hazard_id = ? AND photo IS NOT NULL"
+                     " ORDER BY id DESC LIMIT 1", (hazard_id,))
+    before = UPLOADS / newest[0]["photo"] if newest else None
+    if not before or not before.exists():
+        raise Problem("This hazard has no photo to compare with.", 404)
+    limit("repair", 10, 10)
+    try:
+        answer = ai.check_repair(before.read_bytes(), after)
+    except ai.AIError as err:
+        raise Problem(f"{err} Nothing was saved.", 503)
+    if not db.read("SELECT id FROM hazards WHERE id = ?", (hazard_id,)):  # deleted while the AI was looking
+        raise Problem("That hazard no longer exists.", 404)
+    db.write("INSERT INTO repairs (hazard_id, before_photo, after_photo, result, reason, created)"
+             " VALUES (?, ?, ?, ?, ?, ?)",
+             (hazard_id, before.name, save_file(after, "jpg"), answer["result"], answer["reason"], now()))
+    return jsonify(answer), 201
+
+
 @app.post("/api/hazards/<int:hazard_id>/delete")
 @officer_only
 def delete_hazard(hazard_id):
     files = db.read("SELECT photo, audio FROM reports WHERE hazard_id = ?", (hazard_id,))
+    files += db.read("SELECT after_photo AS photo, NULL AS audio FROM repairs WHERE hazard_id = ?", (hazard_id,))
+    db.write("DELETE FROM repairs WHERE hazard_id = ?", (hazard_id,))
     db.write("DELETE FROM reports WHERE hazard_id = ?", (hazard_id,))
     _, deleted = db.write("DELETE FROM hazards WHERE id = ?", (hazard_id,))
     if not deleted:

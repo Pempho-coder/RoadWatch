@@ -21,6 +21,20 @@ if ($("logout")) $("logout").onclick = async () => {
   location.href = "/reports";
 };
 
+// ----- Photos: made smaller first, so they upload quickly. This also removes hidden location data. -----
+async function shrinkPhoto(file) {
+  const picture = await createImageBitmap(file);
+  const scale = Math.min(1, 1024 / Math.max(picture.width, picture.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(picture.width * scale));
+  canvas.height = Math.max(1, Math.round(picture.height * scale));
+  const pen = canvas.getContext("2d");
+  pen.fillStyle = "#fff";
+  pen.fillRect(0, 0, canvas.width, canvas.height);
+  pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  return new Promise(done => canvas.toBlob(done, "image/jpeg", 0.85));
+}
+
 // ----- Map -----
 function createMap(id) {
   const m = CONFIG.malawi;
