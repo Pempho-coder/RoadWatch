@@ -1,15 +1,59 @@
 {% extends "base.html" %}
-{% block title %}Hazards{% endblock %}
+{% block title %}Reports{% endblock %}
 {% block content %}
-<h1>Hazards on the road</h1>
-<p class="lead">{% if officer %}Check each report, then mark it Verified so drivers get a warning. Mark it Fixed to stop the warning.{% else %}Most severe first. Drivers are warned about hazards that an officer has verified.{% endif %}</p>
+<h1>Reports</h1>
+<p class="lead">{% if officer %}Check each report, then mark it Verified so drivers get a warning. Mark it Fixed to stop the warning.{% else %}Drivers are warned about hazards that an officer has verified.{% endif %}</p>
 <p id="message" class="message" role="alert" hidden></p>
+
+<details id="my-reports" class="mine">
+  <summary id="mineTitle">My reports</summary>
+  <ul id="mine" class="mine-list"><li>Reports you send from this device will appear here.</li></ul>
+</details>
+
+<section aria-labelledby="districtTitle">
+  <h2 id="districtTitle">By district</h2>
+  <p class="hint">Choose a district to see only its reports. Choose it again to see them all.</p>
+  <table class="districts">
+    <thead><tr><th scope="col">District</th><th scope="col"><span class="level high">High</span></th><th scope="col"><span class="level medium">Medium</span></th><th scope="col"><span class="level low">Low</span></th><th scope="col">Total</th></tr></thead>
+    <tbody id="districts"></tbody>
+  </table>
+  <button type="button" class="plain" id="moreDistricts" hidden></button>
+</section>
+
+<button type="button" class="secondary filter-button" id="filterButton" aria-expanded="false" aria-controls="filters">Filters</button>
+<form id="filters" class="filters" autocomplete="off" aria-label="Filters">
+  <div><label for="district">District</label>
+    <select id="district"><option value="">All districts</option>{% for d in districts %}<option>{{ d }}</option>{% endfor %}</select></div>
+  <div><label for="kind">Kind</label>
+    <select id="kind"><option value="">Hazards and accidents</option><option value="hazard">Road hazard</option><option value="accident">Accident</option></select></div>
+  <div><label for="type">Type</label>
+    <select id="type"><option value="">All types</option>{% for t in types %}<option>{{ t }}</option>{% endfor %}</select></div>
+  <div><label for="severity">Severity</label>
+    <select id="severity"><option value="">All severities</option>{% for s in severities %}<option>{{ s }}</option>{% endfor %}</select></div>
+  <div><label for="status">Status</label>
+    <select id="status"><option value="">Not fixed yet</option>{% for s in statuses %}<option>{{ s }}</option>{% endfor %}<option value="all">All</option></select></div>
+  <div><label for="date">Last reported</label>
+    <select id="date"><option value="">Any date</option><option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></div>
+  <div><label for="people">Reported by</label>
+    <select id="people"><option value="">Anyone</option><option value="2">2 or more people</option></select></div>
+  <div><label for="q">Landmark</label>
+    <input type="text" id="q" maxlength="120" placeholder="Market" autocomplete="off"></div>
+</form>
+
+<div class="filter">
+  <p id="count" class="count" role="status" tabindex="-1"></p>
+  <button type="button" class="plain" id="clearFilters" hidden>Clear filters</button>
+  {% if officer %}<button type="button" class="secondary" id="download">Download list (CSV)</button>{% endif %}
+</div>
 <div id="map" class="map"></div>
 <div class="filter">
-  <label for="show">Show</label>
-  <select id="show"><option value="open">Not fixed yet</option><option value="Reported">Waiting for a check</option><option value="all">All</option></select>
-  <p id="count" class="hint" role="status"></p>
+  <label for="sort">Sort by</label>
+  <select id="sort" autocomplete="off"><option value="">Most severe</option><option value="newest">Newest</option><option value="reported">Most reported</option></select>
+  <label for="group">Group by</label>
+  <select id="group" autocomplete="off"><option value="">No groups</option><option value="district">District</option><option value="severity">Severity</option></select>
 </div>
 <div id="list" class="list"></div>
+<p class="hint credit">District borders: OCHA and World Food Programme, from the <a href="https://data.humdata.org/dataset/cod-ab-mwi">Humanitarian Data Exchange</a>, CC BY-IGO, simplified.</p>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='hazards.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='filters.js') }}"></script>
+<script src="{{ url_for('static', filename='hazards.js') }}"></script>{% endblock %}

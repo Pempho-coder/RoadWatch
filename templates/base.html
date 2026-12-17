@@ -14,7 +14,7 @@
     <nav aria-label="Pages">
       <a href="/" {% if page == 'report' %}aria-current="page"{% endif %}>Report a hazard</a>
       <a href="/drive" {% if page == 'drive' %}aria-current="page"{% endif %}>Drive</a>
-      <a href="/hazards" {% if page == 'hazards' %}aria-current="page"{% endif %}>Hazards</a>
+      <a href="/reports" {% if page == 'reports' %}aria-current="page"{% endif %}>Reports</a>
       {% if officer %}<button type="button" id="logout">Log out</button>
       {% else %}<a href="/login" {% if page == 'login' %}aria-current="page"{% endif %}>Officer login</a>{% endif %}
     </nav>

@@ -84,7 +84,7 @@ button:disabled { opacity: .6; cursor: wait; }
 .filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 18px 0; }
 .filter label, .filter p { margin: 0; }
 .hazard { display: grid; grid-template-columns: 1fr auto; gap: 24px; padding: 20px 0; border-top: 2px solid #d3dcd8; }
-.hazard h2 { margin-bottom: 6px; }
+.hazard h2, .hazard h3 { margin: 0 0 6px; font-size: 23px; line-height: 1.25; font-weight: 700; }
 .hazard p { margin-bottom: 4px; max-width: 70ch; overflow-wrap: anywhere; }
 .hazard > div:first-child > .plain { padding: 4px 0; }
 .tools { display: grid; gap: 10px; align-content: start; justify-items: start; }
@@ -100,7 +100,32 @@ summary { font-weight: 700; color: var(--green); cursor: pointer; margin-bottom:
 .level.medium { background: var(--yellow); }
 .level.low { background: #dde5e1; }
 
+/* Reports page */
+.mine { margin: 0 0 26px; padding: 14px 20px 4px; background: #fff; border: 2px solid var(--line); border-radius: 6px; }
+.mine-list { list-style: none; margin: 0; padding: 0; }
+.mine-list li { padding: 8px 0; overflow-wrap: anywhere; }
+.districts { width: 100%; max-width: 760px; border-collapse: collapse; background: #fff; }
+.districts th, .districts td { padding: 4px 12px; border-bottom: 2px solid #d3dcd8; text-align: right; font-variant-numeric: tabular-nums; }
+.districts th:first-child { text-align: left; }
+.districts thead th { padding: 10px 12px 8px; }
+.districts button { min-height: 44px; padding: 8px 0; text-align: left; }
+.districts .chosen { background: #e3efea; }
+.districts .chosen button { text-decoration: none; }
+.districts .chosen button::before { content: "\2713  "; }
+.filter-button { display: none; }
+.filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 18px; margin: 24px 0 18px; }
+.filters label { margin-top: 0; }
+.filters select, .filters input[type=text] { width: 100%; min-height: 44px; }
+.filter .count { font-size: 19px; font-weight: 700; }
+.group { margin: 26px 0 12px; padding: 10px 16px 7px; background: var(--green); color: #fff; border-radius: 6px; }
+.nothing { padding: 22px 0; border-top: 2px solid #d3dcd8; }
+.credit { margin-top: 26px; }
+
 @media (max-width: 760px) {
+  .filter-button { display: block; width: 100%; margin-top: 20px; }
+  .filters:not(.open) { display: none; }
+  .districts th, .districts td, .districts thead th { padding: 6px 4px 4px; }
+  .districts .level { padding: 4px 3px 1px; font-size: 15px; }
   main { padding: 22px 16px 48px; }
   .signboard { margin: 8px 8px 0; padding: 16px 18px 13px; }
   h1 { font-size: 31px; }

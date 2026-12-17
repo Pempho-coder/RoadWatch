@@ -21,6 +21,12 @@ CREATE TABLE IF NOT EXISTS reports (
 CREATE TABLE IF NOT EXISTS ai_answers (question TEXT PRIMARY KEY, answer TEXT NOT NULL);
 """
 
+# Columns added after the first version. Old databases get them too, and keep all their reports.
+NEW_COLUMNS = {
+    "district": "TEXT",
+    "kind": "TEXT NOT NULL DEFAULT 'hazard'",  # "hazard" or "accident"
+}
+
 
 def connect():
     con = sqlite3.connect(DB_FILE, timeout=10)
@@ -31,6 +37,11 @@ def connect():
 def setup():
     with closing(connect()) as con:
         con.executescript(TABLES)
+        have = {row["name"] for row in con.execute("PRAGMA table_info(hazards)")}
+        for name, kind in NEW_COLUMNS.items():
+            if name not in have:
+                con.execute(f"ALTER TABLE hazards ADD COLUMN {name} {kind}")
+        con.commit()
 
 
 def read(sql, args=()):

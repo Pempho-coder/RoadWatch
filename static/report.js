@@ -143,6 +143,14 @@ $("check").onclick = async () => {
   showAiStatus();
 };
 
+// ----- My reports: this device remembers the numbers, so the Reports page can show their status -----
+function rememberReport(number, landmark) {
+  try {
+    const mine = JSON.parse(localStorage.getItem("myReports")) || [];
+    localStorage.setItem("myReports", JSON.stringify([{ number, landmark }, ...mine].slice(0, 50)));
+  } catch { /* storage is off */ }
+}
+
 // ----- Submit -----
 $("form").onsubmit = async event => {
   event.preventDefault();
@@ -162,6 +170,7 @@ $("form").onsubmit = async event => {
   $("submit").disabled = true;
   try {
     const saved = await api("/api/reports", { method: "POST", body: data });
+    rememberReport(saved.report, $("landmark").value.trim());
     $("form").reset();
     photo = place = null;
     removeAudio();
@@ -170,8 +179,8 @@ $("form").onsubmit = async event => {
     $("photoText").textContent = "Add a photo";
     $("locationHint").textContent = "";
     pin.remove();
-    show(saved.reports > 1 ? `Thank you. ${saved.reports} people have now reported this hazard. Its status is ${saved.status}.`
-      : "Thank you. Your report is in. Drivers are warned once an officer has verified it.", true);
+    show(saved.reports > 1 ? `Thank you. Your report is number ${saved.report}. ${saved.reports} people have now reported this hazard. Its status is ${saved.status}.`
+      : `Thank you. Your report is number ${saved.report}. Drivers are warned once an officer has verified it.`, true);
   } catch (err) { show(err.message); }
   $("submit").disabled = false;
 };

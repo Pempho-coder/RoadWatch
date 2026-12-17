@@ -18,7 +18,7 @@ function post(url, fields = {}) {
 
 if ($("logout")) $("logout").onclick = async () => {
   await post("/api/logout").catch(() => {});
-  location.href = "/hazards";
+  location.href = "/reports";
 };
 
 // ----- Map -----

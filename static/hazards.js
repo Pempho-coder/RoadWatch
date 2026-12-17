@@ -1,6 +1,7 @@
 const map = createMap("map");
 const markers = L.layerGroup().addTo(map);
-let hazards = [], firstLoad = true;
+const CHOICES = [...FILTERS, "sort", "group"];
+let hazards = [], shown = [], loaded = false, allDistricts = false;
 
 function make(tag, className, text) {
   const node = document.createElement(tag);
@@ -72,10 +73,10 @@ async function act(change) {
   await load();
 }
 
-function card(h) {
+function card(h, heading) {
   const row = make("article", "hazard");
   const words = make("div");
-  const title = make("h2", "", h.hazard_type);
+  const title = make(heading, "", h.hazard_type);
   title.append(" ", make("span", `level ${h.severity.toLowerCase()}`, h.severity));
   const people = h.report_count === 1 ? "1 report" : `${h.report_count} reports`;
   const find = make("button", "plain", "Show on map");
@@ -84,26 +85,172 @@ function card(h) {
     map.setView([h.lat, h.lng], 17);
     $("map").scrollIntoView({ block: "center", behavior: "smooth" });
   };
-  words.append(title, make("p", "", `${h.landmark}. ${people}.`), make("p", "hint", `${h.status}, updated ${h.updated}`), find);
+  words.append(title, make("p", "", `${h.landmark}. ${h.district === "Unknown" ? "District unknown" : h.district}. ${people}.`),
+    make("p", "hint", `${h.status}, updated ${h.updated}. Last reported ${h.last_report}.`), find);
   (h.reports || []).forEach(r => words.append(reportDetail(r)));
   row.append(words);
   if (CONFIG.officer) row.append(officerTools(h));
   return row;
 }
 
+// ----- Filters: kept in the page address, so a filtered view can be shared -----
+function readAddress() {
+  const address = new URLSearchParams(location.search);
+  for (const id of CHOICES) {
+    $(id).value = address.get(id) || "";
+    if ($(id).selectedIndex === -1) $(id).value = "";  // the address has a choice we do not know
+  }
+}
+const choices = () => Object.fromEntries(CHOICES.map(id => [id, $(id).value.trim()]));
+function writeAddress(f) {
+  const address = new URLSearchParams(CHOICES.filter(id => f[id]).map(id => [id, f[id]])).toString();
+  history.replaceState(null, "", location.pathname + (address ? "?" + address : "") + location.hash);
+}
+function clearFilters() {
+  FILTERS.forEach(id => { $(id).value = ""; });
+  changed();
+  $("count").focus();
+}
+const resultWords = n => n === 1 ? "1 result" : `${n} results`;
+
+// ----- Summary: it follows every filter except district, so you can still switch district -----
+function drawDistricts(f) {
+  const rows = countDistricts(hazards.filter(h => matches(h, { ...f, district: "" }, new Date())));
+  if (f.district && !rows.some(row => row.district === f.district)) rows.push({ district: f.district, High: 0, Medium: 0, Low: 0, total: 0 });
+  const few = 5, visible = rows.filter((row, i) => allDistricts || i < few || row.district === f.district);
+  $("districts").replaceChildren(...visible.map(row => {
+    const line = make("tr"), name = make("th"), button = make("button", "plain", row.district);
+    const chosen = row.district === f.district;
+    name.scope = "row";
+    button.type = "button";
+    button.setAttribute("aria-pressed", chosen);
+    button.onclick = () => {
+      $("district").value = chosen ? "" : row.district;
+      changed();
+      [...$("districts").querySelectorAll("button")].find(b => b.textContent === row.district)?.focus();
+    };
+    if (chosen) line.className = "chosen";
+    name.append(button);
+    line.append(name, ...[...LEVELS, "total"].map(level => make("td", "", String(row[level]))));
+    return line;
+  }));
+  if (!rows.length) {
+    const line = make("tr"), cell = make("td", "", "No reports to count.");
+    cell.colSpan = 5;
+    line.append(cell);
+    $("districts").append(line);
+  }
+  $("moreDistricts").hidden = rows.length <= few;
+  $("moreDistricts").textContent = allDistricts ? "Show fewer districts" : `Show all ${rows.length} districts`;
+}
+$("moreDistricts").onclick = () => { allDistricts = !allDistricts; draw(); };
+
+// ----- List -----
+function nothingFound(f) {
+  const box = make("div", "nothing");
+  if (!hazards.length) {
+    const link = make("a", "", "Report a hazard");
+    link.href = "/";
+    box.append(make("h2", "", "No reports yet"), link);
+    return box;
+  }
+  const button = make("button", "", "Clear filters");
+  button.type = "button";
+  button.onclick = clearFilters;
+  const filtered = FILTERS.some(id => f[id]);
+  box.append(make("h2", "", filtered ? "Nothing matches these filters" : "No open reports"),
+    make("p", "", filtered ? "Try another district, a longer date range, or set Status to All." : "Set Status to All to see past reports."));
+  if (filtered) box.append(button);
+  return box;
+}
+
+function drawList(f) {
+  if (!shown.length) return $("list").replaceChildren(nothingFound(f));
+  if (!f.group) return $("list").replaceChildren(...shown.map(h => card(h, "h2")));
+  const names = f.group === "severity" ? LEVELS : countDistricts(shown).map(row => row.district);
+  $("list").replaceChildren(...names.flatMap(name => {
+    const members = shown.filter(h => h[f.group] === name);
+    if (!members.length) return [];
+    const title = f.group === "severity" ? `${name} severity` : name === "Unknown" ? "District unknown" : name;
+    return [make("h2", "group", `${title}: ${resultWords(members.length)}`), ...members.map(h => card(h, "h3"))];
+  }));
+}
+
+// The map, the list, the count and the download all use "shown", so they always agree.
 function draw() {
-  const pick = $("show").value;
-  const visible = hazards.filter(h => pick === "all" || (pick === "open" ? !["Fixed", "Rejected"].includes(h.status) : h.status === pick));
+  const f = choices(), on = FILTERS.filter(id => f[id]).length;
+  shown = sortReports(hazards.filter(h => matches(h, f, new Date())), f.sort);
   markers.clearLayers();
-  visible.forEach(h => hazardMarker(h).addTo(markers));
-  $("list").replaceChildren(...visible.map(card));
-  $("count").textContent = visible.length === 1 ? "1 hazard" : `${visible.length} hazards`;
-  if (firstLoad && visible.length) map.fitBounds(visible.map(h => [h.lat, h.lng]), { maxZoom: 15, padding: [40, 40] });
-  firstLoad = false;
+  shown.forEach(h => hazardMarker(h).addTo(markers));
+  drawDistricts(f);
+  drawList(f);
+  $("count").textContent = resultWords(shown.length);
+  $("filterButton").textContent = on ? `Filters (${on} on)` : "Filters";
+  $("clearFilters").hidden = !on;
+  if ($("download")) $("download").disabled = !shown.length;
+}
+function fitMap() {
+  if (shown.length) map.fitBounds(shown.map(h => [h.lat, h.lng]), { maxZoom: 15, padding: [40, 40] });
+}
+function changed() {
+  writeAddress(choices());
+  if (!loaded) return;
+  draw();
+  fitMap();
+}
+
+FILTERS.forEach(id => { $(id)[id === "q" ? "oninput" : "onchange"] = changed; });
+$("sort").onchange = $("group").onchange = () => { writeAddress(choices()); if (loaded) draw(); };
+$("filters").onsubmit = event => event.preventDefault();
+$("clearFilters").onclick = clearFilters;
+$("filterButton").onclick = () => {
+  const open = $("filters").classList.toggle("open");
+  $("filterButton").setAttribute("aria-expanded", open);
+};
+
+// ----- Download for officers. Photos and recordings are left out. -----
+function csvCell(value) {
+  let text = String(value ?? "");
+  if (/^\s*[=+\-@]/.test(text) && typeof value !== "number") text = "'" + text;  // so Excel never runs a report as a formula
+  return `"${text.replace(/"/g, '""')}"`;
+}
+if ($("download")) $("download").onclick = () => {
+  const rows = [["Hazard number", "Kind", "Type", "Severity", "Status", "District", "Landmark", "Latitude", "Longitude",
+    "Reports", "First reported", "Last reported", "Last updated", "Descriptions"]];
+  for (const h of shown) rows.push([h.id, h.kind, h.hazard_type, h.severity, h.status, h.district, h.landmark, h.lat, h.lng,
+    h.report_count, h.created, h.last_report, h.updated, (h.reports || []).map(r => r.description).filter(Boolean).join(" | ")]);
+  const file = new Blob(["\ufeff" + rows.map(row => row.map(csvCell).join(",")).join("\r\n") + "\r\n"], { type: "text/csv" });
+  const link = make("a");
+  link.href = URL.createObjectURL(file);
+  link.download = `roadwatch-reports-${dayText(new Date())}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+};
+
+// ----- My reports: the numbers are remembered on this device -----
+async function loadMine() {
+  let mine = [];
+  try { mine = JSON.parse(localStorage.getItem("myReports")) || []; } catch { /* storage is off */ }
+  if (location.hash === "#my-reports") $("my-reports").open = true;
+  if (!mine.length) return;
+  $("mineTitle").textContent = `My reports (${mine.length})`;
+  try {
+    const found = await api(`/api/my-reports?numbers=${mine.map(m => m.number).join(",")}`);
+    $("mine").replaceChildren(...mine.map(m => {
+      const r = found.find(one => one.report === m.number), line = make("li");
+      line.append(make("strong", "", `Report ${m.number}: ${r ? r.status : "Removed by an officer"}`));
+      line.append(make("div", "", r ? `${r.hazard_type}. ${m.landmark}. ${r.district === "Unknown" ? "District unknown" : r.district}. Sent ${r.created}.` : `${m.landmark}.`));
+      return line;
+    }));
+  } catch (err) { $("mine").replaceChildren(make("li", "", err.message)); }
 }
 
 async function load() {
-  try { hazards = await api("/api/hazards"); draw(); } catch (err) { show(err.message); }
+  try { hazards = await api("/api/hazards"); } catch (err) { show(err.message); return; }
+  draw();
+  if (!loaded) fitMap();
+  loaded = true;
 }
-$("show").onchange = draw;
+readAddress();
 load();
+loadMine();

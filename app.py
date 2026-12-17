@@ -13,11 +13,12 @@ from datetime import datetime
 from functools import wraps
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request, send_from_directory, session
+from flask import Flask, jsonify, redirect, render_template, request, send_from_directory, session
 from waitress import serve
 
 import ai
 import db
+import districts
 
 BASE = Path(__file__).parent
 UPLOADS = BASE / "uploads"
@@ -32,6 +33,8 @@ AUDIO_TYPES = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "au
 
 UPLOADS.mkdir(exist_ok=True)
 db.setup()
+for old in db.read("SELECT id, lat, lng FROM hazards WHERE district IS NULL"):  # reports from before districts
+    db.write("UPDATE hazards SET district = ? WHERE id = ?", (districts.find(old["lat"], old["lng"]), old["id"]))
 if not SECRET_FILE.exists():
     SECRET_FILE.write_text(secrets.token_hex(32))
 
@@ -180,9 +183,18 @@ def drive_page():
     return render_template("drive.html", page="drive")
 
 
+@app.get("/reports")
+def reports_page():
+    return render_template("hazards.html", page="reports", types=ai.HAZARD_TYPES,
+                           severities=ai.SEVERITIES, districts=districts.NAMES + [districts.UNKNOWN],
+                           statuses=[s for s in STATUSES if s != "Rejected" or is_officer()])
+
+
 @app.get("/hazards")
-def hazards_page():
-    return render_template("hazards.html", page="hazards")
+def old_hazards_link():
+    """The page was called Hazards before. Old links keep working, with their filters."""
+    filters = request.query_string.decode()
+    return redirect("/reports" + ("?" + filters if filters else ""))
 
 
 @app.get("/login")
@@ -279,10 +291,11 @@ def create_report():
             db.write("UPDATE hazards SET severity = ?, updated = ? WHERE id = ?", (severity, now(), hazard_id))
     else:
         hazard_id, _ = db.write(
-            "INSERT INTO hazards (hazard_type, severity, landmark, lat, lng, created, updated)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)", (kind, severity, landmark, lat, lng, now(), now()))
+            "INSERT INTO hazards (hazard_type, severity, landmark, lat, lng, district, created, updated)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (kind, severity, landmark, lat, lng, districts.find(lat, lng), now(), now()))
 
-    db.write(
+    report_id, _ = db.write(
         "INSERT INTO reports (hazard_id, created, description, landmark, lat, lng, hazard_type, severity,"
         " photo, audio, ai_type, ai_severity, ai_reason, ai_source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (hazard_id, now(), text, landmark, lat, lng, kind, severity,
@@ -290,7 +303,18 @@ def create_report():
          form.get("ai_type", "")[:40], form.get("ai_severity", "")[:10],
          form.get("reason", "")[:300], form.get("ai_source", "")[:10]))
     count = db.read("SELECT COUNT(*) AS n FROM reports WHERE hazard_id = ?", (hazard_id,))[0]["n"]
-    return jsonify(hazard=hazard_id, reports=count, status=same["status"] if same else "Reported"), 201
+    return jsonify(report=report_id, hazard=hazard_id, reports=count,
+                   status=same["status"] if same else "Reported"), 201
+
+
+@app.get("/api/my-reports")
+def my_reports():
+    """The status of the report numbers a phone remembers. No photo, recording, words or place."""
+    numbers = [int(n) for n in request.args.get("numbers", "").split(",") if n.isdecimal() and len(n) < 12][:50]
+    return jsonify(db.read(
+        "SELECT r.id AS report, r.created, h.hazard_type, h.district, h.status FROM reports r"
+        f" JOIN hazards h ON h.id = r.hazard_id WHERE r.id IN ({','.join('?' * len(numbers))})"
+        " ORDER BY r.id DESC", numbers))
 
 
 # ---------- Hazards ----------
@@ -300,7 +324,8 @@ def list_hazards():
     """Everyone sees the hazard and its status. Only officers see photos, voices and descriptions."""
     officer = is_officer()
     hazards = db.read(
-        "SELECT h.*, (SELECT COUNT(*) FROM reports r WHERE r.hazard_id = h.id) AS report_count"
+        "SELECT h.*, (SELECT COUNT(*) FROM reports r WHERE r.hazard_id = h.id) AS report_count,"
+        " COALESCE((SELECT MAX(r.created) FROM reports r WHERE r.hazard_id = h.id), h.created) AS last_report"
         " FROM hazards h WHERE ? OR h.status != 'Rejected'"
         " ORDER BY h.status IN ('Fixed', 'Rejected'),"
         " CASE h.severity WHEN 'High' THEN 0 WHEN 'Medium' THEN 1 ELSE 2 END, h.id DESC", (officer,))

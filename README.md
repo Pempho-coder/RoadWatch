@@ -28,12 +28,20 @@ Anyone with that address can open the app, so use a strong officer password. The
 | Who | What they do |
 | --- | --- |
 | Community member | **Report a hazard:** add a photo, voice or text, use GPS or click the map, check the AI's suggestion, submit |
-| Officer | **Officer login**, then **Hazards:** mark a report Verified, In progress, Fixed or Rejected |
+| Officer | **Officer login**, then **Reports:** mark a report Verified, In progress, Fixed or Rejected, or download the filtered list as a CSV file |
+| Everyone | **Reports:** see the hazards by district, filter, sort and group them. **My reports** shows the status of what this device sent |
 | Driver | **Drive:** press Start driving before setting off and keep the page open |
 
 To try warnings without moving, open **Test drive without moving** on the Drive page and click a route on the map. A simulated car uses the same warning rules.
 
 **Safety:** the driver must not use the phone while moving. When you test on a real road, a passenger should hold it.
+
+## Reports page
+
+- The server works out each report's district from its GPS position. Old reports get one when the app starts. A place outside every border is "Unknown".
+- The summary follows every filter except district, so you can still switch district. The chosen district's row matches the map, the list and the count.
+- "Today", "7 days" and "30 days" use the latest report of a hazard. 7 days means today and the 6 days before it.
+- The filters are in the page address, so you can share a filtered view. Old `/hazards` links still work.
 
 ## Rules
 
@@ -44,6 +52,11 @@ To try warnings without moving, open **Test drive without moving** on the Drive 
 
 ## Limits
 
+- District borders are simplified. A report very close to a border, or on a road along the Mozambique border, can get the neighbouring district or "Unknown". The cities of Lilongwe, Blantyre, Zomba and Mzuzu count as part of their districts (Mzuzu is in Mzimba).
+- "2 or more people" counts reports. The app cannot tell if one person reported twice.
+- My reports is kept in the browser. It is lost if the browser's data is cleared, and other people who use the same device can see it.
+- The Accident filter finds nothing yet. Accident reports come in part 4 of `BUILD_PLAN.md`.
+- The CSV file contains people's descriptions, so share it with care.
 - Distance is measured in a straight line, not along the road. A hazard on a nearby parallel road can give a warning, and a sharp bend can make one late.
 - The Drive page must stay open with the screen on. GPS stops if the phone locks.
 - Warnings pause when GPS is worse than 100 metres.
@@ -61,9 +74,12 @@ To try warnings without moving, open **Test drive without moving** on the Drive 
 | `app.py` | Pages, login, saving reports, grouping, hazard status |
 | `ai.py` | AI prompt, Groq calls and keyword rules |
 | `db.py` | The SQLite database |
+| `districts.py`, `static/districts.json` | Finds the district of a GPS position |
+| `static/filters.js` | The rules for filtering, sorting and counting reports |
+| `test_reports.py`, `test_filters.js` | Tests. Run `python -m unittest` and `node test_filters.js` |
 | `static/warnings.js` | The rules that decide when to warn |
 | `static/drive.js` | GPS, sound and the test drive |
 | `static/common.js` | The map and calls to the server |
 | `static/report.js`, `hazards.js`, `login.js` | One script for each page |
 
-Map data © OpenStreetMap contributors. Map library: Leaflet. Lettering: Overpass.
+District borders: OCHA and World Food Programme, 24 April 2025, from the [Humanitarian Data Exchange](https://data.humdata.org/dataset/cod-ab-mwi), CC BY-IGO, simplified by us with the four cities joined to their districts. Map data © OpenStreetMap contributors. Map library: Leaflet. Lettering: Overpass.
