@@ -60,6 +60,9 @@ button:disabled { opacity: .6; cursor: wait; }
 .check p { margin: 0; }
 .result { margin-top: 22px; background: #fff; border: 3px solid var(--green); border-radius: 10px; padding: 22px 24px 12px; }
 .result ul { margin: 0 0 10px; padding-left: 20px; color: var(--soft); }
+.result > p:empty { display: none; }
+.privacy { margin: 14px 0; padding: 14px 18px; border: 2px solid var(--red); border-radius: 6px; background: #fff6d6; }
+.translation { margin: 8px 0; padding: 8px 12px 4px; background: #fff; border: 2px solid #d3dcd8; border-radius: 6px; }
 .choices { display: flex; flex-wrap: wrap; align-items: end; gap: 0 18px; margin-bottom: 14px; }
 .message { margin-top: 20px; padding: 13px 18px 10px; border-radius: 6px; background: #fff; border: 2px solid var(--red); color: #9d0c24; font-weight: 600; }
 .message.good { border-color: var(--green); color: #00543e; }

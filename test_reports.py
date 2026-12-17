@@ -239,5 +239,70 @@ class AskRoadWatch(unittest.TestCase):
         self.assertNotIn('id="ask"', public.get("/reports").get_data(as_text=True))
 
 
+class SmarterReporting(unittest.TestCase):
+    """Uses fake AI answers, so Groq is never called."""
+    GOOD = {"hazard_type": "Pothole", "severity": "High", "reason": "Deep hole.", "sure": True,
+            "at_risk": ["Pedestrians", "Motorcyclists"], "tip": "Slow down early.", "language": "Chichewa",
+            "english": "There is a big hole.", "face_or_plate": True}
+
+    def setUp(self):
+        app._recent.clear()
+        db.write("DELETE FROM ai_answers")
+        key = mock.patch("ai.has_key", return_value=True)
+        key.start()
+        self.addCleanup(key.stop)
+        self.web = app.app.test_client()
+
+    def form(self, text, photo=True):
+        form = {"description": text}
+        if photo:
+            form["photo"] = (io.BytesIO(b"\xff\xd8\xff" + b"road"), "photo.jpg")
+        return form
+
+    def analyse(self, answer, text="Pali dzenje lalikulu", photo=True):
+        with fake_groq(json.dumps(answer)) as groq:
+            reply = self.web.post("/api/analyse", data=self.form(text, photo)).get_json()
+        self.calls = groq.call_count
+        return reply["suggestion"]
+
+    def send(self, text):
+        sent = self.web.post("/api/reports", data={
+            **self.form(text), "landmark": "Shop", "lat": "-13.96", "lng": "33.77", "hazard_type": "Other",
+            "severity": "High", "translation": "made up by the page"}).get_json()
+        return db.read("SELECT * FROM reports WHERE id = ?", (sent["report"],))[0]
+
+    def test_one_request_gives_everything_but_the_translation_is_kept_back(self):
+        got = self.analyse(self.GOOD)
+        self.assertEqual(self.calls, 1)
+        self.assertEqual((got["at_risk"], got["tip"], got["face_or_plate"]),
+                         (["Motorcyclists", "Pedestrians"], "Slow down early.", True))
+        self.assertNotIn("english", got)
+
+    def test_officers_get_the_translation_and_the_public_does_not(self):
+        self.analyse(self.GOOD)
+        self.assertEqual(self.send("Pali dzenje lalikulu")["translation"], "There is a big hole.")
+        self.assertEqual(self.send("Changed words")["translation"], "")  # never beside words it was not made for
+        self.assertNotIn("There is a big hole.", self.web.get("/api/hazards").get_data(as_text=True))
+        self.web.post("/api/login", data={"password": "test-password"})
+        self.assertIn("There is a big hole.", self.web.get("/api/hazards").get_data(as_text=True))
+
+    def test_wrong_values_are_left_out(self):
+        got = self.analyse({**self.GOOD, "at_risk": ["Cyclists", "Aliens"], "tip": "Drive at 30 km/h.", "face_or_plate": "yes"})
+        self.assertEqual((got["hazard_type"], got["at_risk"], got["tip"], got["face_or_plate"]),
+                         ("Pothole", ["Cyclists"], "", False))
+        self.assertEqual(self.analyse({**self.GOOD, "at_risk": "Drivers", "tip": None}, "x")["at_risk"], [])
+        self.assertFalse(self.analyse(self.GOOD, "no photo", photo=False)["face_or_plate"])
+        self.analyse({**self.GOOD, "language": "English"}, "A big hole")
+        self.assertEqual(self.send("A big hole")["translation"], "")
+
+    def test_old_saved_answers_still_work(self):
+        photo = b"\xff\xd8\xff" + b"road"
+        old = {"hazard_type": "Pothole", "severity": "Low", "reason": "Old answer.", "sure": True}
+        db.write("INSERT INTO ai_answers VALUES (?, ?)", (ai.report_question("old words", photo), json.dumps(old)))
+        self.assertEqual(self.analyse(self.GOOD, "old words"), old)
+        self.assertEqual(self.calls, 0)
+        self.assertEqual(self.send("old words")["translation"], "")
+
+
 if __name__ == "__main__":
     unittest.main()

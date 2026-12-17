@@ -43,6 +43,10 @@ To try warnings without moving, open **Test drive without moving** on the Drive 
 - "Today", "7 days" and "30 days" use the latest report of a hazard. 7 days means today and the 6 days before it.
 - The filters are in the page address, so you can share a filtered view. Old `/hazards` links still work.
 
+## What the AI tells the reporter
+
+In the same request as the type and severity, the AI also suggests who is most at risk, gives one safety tip, and warns if a face or number plate may be visible. If a description is in Chichewa, officers see the original words with the AI's English translation under them. The reporter and the public never get the translation. The sample AI does none of this.
+
 ## AI repair check
 
 On a hazard with a photo, an officer can press **Check a repair** and add a photo taken afterwards. The AI compares it with the newest report photo and suggests Looks repaired, Still damaged, Different place or Cannot tell. It never changes the status. If Groq fails, nothing is saved and no answer is shown. We have not measured how often it is right. Each check sends two photos, about 4,100 of Groq's 8,000 tokens a minute, so wait a minute between checks.
@@ -74,7 +78,8 @@ Officers can ask a question at the top of the Reports page. The AI only turns it
 - The Drive page must stay open with the screen on. GPS stops if the phone locks.
 - Warnings pause when GPS is worse than 100 metres.
 - Spoken Chichewa is recorded but not turned into text.
-- Faces and number plates are not hidden, and photos are sent to Groq.
+- Faces and number plates are not hidden. The AI warns the reporter when one may be visible, but it can miss one, and by then the photo has already been sent to Groq.
+- The AI's translation of Chichewa, safety tip and "most at risk" can be wrong. We have not measured them. Ask a Chichewa speaker before acting on a translation.
 - There is one shared officer password, with no separate accounts.
 - Reports are stored on the computer that runs the app. Back up `roadwatch.db` and `uploads`.
 - Map pictures come from OpenStreetMap's volunteer servers. They suit light use only, so a public launch needs its own map provider (change `MAP_TILES` in `app.py`).

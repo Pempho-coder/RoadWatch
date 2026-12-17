@@ -30,6 +30,8 @@ $("photo").onchange = async () => {
   $("photo").value = "";
 };
 
+$("otherPhoto").onclick = () => $("photo").click();
+
 // ----- Voice -----
 let recorder = null, stopTimer;
 $("record").onclick = async () => {
@@ -119,6 +121,10 @@ $("check").onclick = async () => {
     $("resultTitle").textContent = !suggestion ? "Choose the type yourself"
       : source === "live" ? "AI suggestion" : "AI suggestion (sample)";
     $("reason").textContent = suggestion ? suggestion.reason : "";
+    const atRisk = (suggestion && suggestion.at_risk) || [];  // older saved answers do not have these
+    $("risk").textContent = atRisk.length ? `Most at risk: ${atRisk.join(" and ").toLowerCase()}.` : "";
+    $("tip").textContent = suggestion && suggestion.tip ? `Safety tip: ${suggestion.tip}` : "";
+    $("privacy").hidden = !(suggestion && suggestion.face_or_plate);
     const notes = [...answer.notes];
     if (answer.transcript) notes.push("We wrote down your recording in the description box. Correct any wrong words.");
     if (suggestion && !suggestion.sure) notes.push("The AI is not sure about this one. Please pick the type yourself.");

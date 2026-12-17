@@ -25,6 +25,11 @@ function reportDetail(r) {
   }
   const words = make("div");
   if (r.description) words.append(make("p", "", r.description));
+  if (r.translation) {
+    const english = make("div", "translation");
+    english.append(make("p", "hint", "AI translation, may contain mistakes"), make("p", "", r.translation));
+    words.append(english);
+  }
   words.append(make("p", "hint", `Report ${r.id}, ${r.created}, ${r.landmark}. Reported as ${r.hazard_type}, ${r.severity}.`));
   if (r.ai_type) {
     const changed = r.ai_type !== r.hazard_type || r.ai_severity !== r.severity;

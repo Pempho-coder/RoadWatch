@@ -256,7 +256,10 @@ def analyse():
     if not (text or photo or audio):
         raise Problem("Add a photo, a recording or a description first.")
     limit("analyse", 20, 10)
-    return jsonify(ai.analyse(text, photo, audio, ending, request.form.get("voice_language")))
+    answer = ai.analyse(text, photo, audio, ending, request.form.get("voice_language"))
+    if answer["suggestion"]:
+        answer["suggestion"].pop("english", None)  # translations are for officers only
+    return jsonify(answer)
 
 
 def find_same_hazard(hazard_type, lat, lng):
@@ -303,13 +306,16 @@ def create_report():
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (kind, severity, landmark, lat, lng, districts.find(lat, lng), now(), now()))
 
+    # Taken from our own saved answer, not from the page, so it always belongs to these exact words.
+    translation = (ai.saved_answer(text, photo) or {}).get("english", "")
     report_id, _ = db.write(
         "INSERT INTO reports (hazard_id, created, description, landmark, lat, lng, hazard_type, severity,"
-        " photo, audio, ai_type, ai_severity, ai_reason, ai_source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        " photo, audio, ai_type, ai_severity, ai_reason, ai_source, translation)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (hazard_id, now(), text, landmark, lat, lng, kind, severity,
          save_file(photo, "jpg") if photo else None, save_file(audio, ending) if audio else None,
          form.get("ai_type", "")[:40], form.get("ai_severity", "")[:10],
-         form.get("reason", "")[:300], form.get("ai_source", "")[:10]))
+         form.get("reason", "")[:300], form.get("ai_source", "")[:10], translation))
     count = db.read("SELECT COUNT(*) AS n FROM reports WHERE hazard_id = ?", (hazard_id,))[0]["n"]
     return jsonify(report=report_id, hazard=hazard_id, reports=count,
                    status=same["status"] if same else "Reported"), 201
