@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} | RoadWatch AI</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 30 28H2Z' fill='%23ffc20e' stroke='%23c8102e' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='leaflet/leaflet.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="signboard">
+    <a class="brand" href="/">RoadWatch AI</a>
+    <nav aria-label="Pages">
+      <a href="/" {% if page == 'report' %}aria-current="page"{% endif %}>Report a hazard</a>
+      <a href="/drive" {% if page == 'drive' %}aria-current="page"{% endif %}>Drive</a>
+      <a href="/hazards" {% if page == 'hazards' %}aria-current="page"{% endif %}>Hazards</a>
+      {% if officer %}<button type="button" id="logout">Log out</button>
+      {% else %}<a href="/login" {% if page == 'login' %}aria-current="page"{% endif %}>Officer login</a>{% endif %}
+    </nav>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+  <script>const CONFIG = {{ config_js|tojson }};</script>
+  <script src="{{ url_for('static', filename='leaflet/leaflet.js') }}"></script>
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

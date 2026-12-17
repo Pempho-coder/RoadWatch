@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Officer login{% endblock %}
+{% block content %}
+<h1>Officer login</h1>
+<p class="lead">Officers check reports and mark hazards Verified or Fixed.</p>
+{% if ready %}
+<form id="login" class="narrow">
+  <label for="password">Password</label>
+  <input type="password" id="password" autocomplete="current-password" required>
+  <button type="submit">Log in</button>
+</form>
+{% else %}
+<p>No officer password has been set. Open key.env, add one after OFFICER_PASSWORD= and reload this page.</p>
+{% endif %}
+<p id="message" class="message" role="alert" hidden></p>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='login.js') }}"></script>{% endblock %}

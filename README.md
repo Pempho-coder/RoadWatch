@@ -1,0 +1,69 @@
+# RoadWatch AI
+
+People in Malawi report road hazards with a photo, voice or text. AI suggests the hazard type and severity, and the person confirms. An officer checks the report. Drivers then see and hear a warning about 300 metres before the hazard, using their phone's GPS.
+
+## Run it on a laptop
+
+You need Python 3.9 or newer and internet.
+
+1. Open a terminal in this folder and run `pip install -r requirements.txt` (once only).
+2. Open `key.env` in Notepad. Paste your Groq key, choose an officer password of at least 8 characters, and save.
+3. Run `python app.py`
+4. Open http://localhost:5050 in Chrome or Edge.
+
+If `pip` or `python` is not found on Windows, use `py -m pip` and `py`.
+
+## Use it on a phone
+
+Phones only share GPS with secure (https) pages. Cloudflare gives your laptop a free temporary https address.
+
+1. Install it once: `winget install --id Cloudflare.cloudflared`, then open a new terminal.
+2. Keep `python app.py` running. In the second terminal, run `cloudflared tunnel --url http://localhost:5050`
+3. Open the `https://....trycloudflare.com` address it shows on your phone.
+
+Anyone with that address can open the app, so use a strong officer password. The address changes each time, and it stops working when you press Ctrl+C or the laptop sleeps.
+
+## How to use it
+
+| Who | What they do |
+| --- | --- |
+| Community member | **Report a hazard:** add a photo, voice or text, use GPS or click the map, check the AI's suggestion, submit |
+| Officer | **Officer login**, then **Hazards:** mark a report Verified, In progress, Fixed or Rejected |
+| Driver | **Drive:** press Start driving before setting off and keep the page open |
+
+To try warnings without moving, open **Test drive without moving** on the Drive page and click a route on the map. A simulated car uses the same warning rules.
+
+**Safety:** the driver must not use the phone while moving. When you test on a real road, a passenger should hold it.
+
+## Rules
+
+- Only Verified and In progress hazards give warnings.
+- Reports of the same type within 50 metres become one hazard. Reports of type "Other" are never grouped.
+- Everyone sees a hazard's type, place and status. Only officers see photos, recordings and descriptions.
+- If Groq fails, simple keyword rules make the suggestion, and the page says it is a sample.
+
+## Limits
+
+- Distance is measured in a straight line, not along the road. A hazard on a nearby parallel road can give a warning, and a sharp bend can make one late.
+- The Drive page must stay open with the screen on. GPS stops if the phone locks.
+- Warnings pause when GPS is worse than 100 metres.
+- Spoken Chichewa is recorded but not turned into text.
+- Faces and number plates are not hidden, and photos are sent to Groq.
+- There is one shared officer password, with no separate accounts.
+- Reports are stored on the computer that runs the app. Back up `roadwatch.db` and `uploads`.
+- Map pictures come from OpenStreetMap's volunteer servers. They suit light use only, so a public launch needs its own map provider (change `MAP_TILES` in `app.py`).
+
+## Files
+
+| File | Job |
+| --- | --- |
+| `key.env` | Groq key and officer password. Private |
+| `app.py` | Pages, login, saving reports, grouping, hazard status |
+| `ai.py` | AI prompt, Groq calls and keyword rules |
+| `db.py` | The SQLite database |
+| `static/warnings.js` | The rules that decide when to warn |
+| `static/drive.js` | GPS, sound and the test drive |
+| `static/common.js` | The map and calls to the server |
+| `static/report.js`, `hazards.js`, `login.js` | One script for each page |
+
+Map data © OpenStreetMap contributors. Map library: Leaflet. Lettering: Overpass.

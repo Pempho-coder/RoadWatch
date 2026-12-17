@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Report a hazard{% endblock %}
+{% block content %}
+<h1>Report a road hazard</h1>
+<p class="lead">Show or tell us what you saw. The AI suggests a type and severity, and you decide.</p>
+
+<form id="form" novalidate>
+  <div class="columns">
+    <section>
+      <h2>What did you see?</h2>
+      <label class="photo-box" id="photoBox">
+        <input type="file" id="photo" accept="image/*">
+        <img id="preview" alt="Your photo of the hazard" hidden>
+        <span id="photoText">Add a photo</span>
+      </label>
+      <p class="hint">Keep faces and number plates out. Never take photos while driving.</p>
+
+      <label for="description">Description</label>
+      <textarea id="description" rows="3" maxlength="1000" placeholder="Deep pothole in the left lane"></textarea>
+
+      <div class="voice">
+        <button type="button" class="secondary" id="record">Record your voice</button>
+        <label for="voiceLanguage" class="inline">Language</label>
+        <select id="voiceLanguage"><option value="en">English</option><option value="ny">Chichewa</option></select>
+      </div>
+      <div id="recording" class="voice" hidden>
+        <audio id="player" controls></audio>
+        <button type="button" class="plain" id="removeAudio">Remove</button>
+      </div>
+      <p class="hint" id="voiceHint" role="status"></p>
+    </section>
+
+    <section>
+      <h2>Where is it?</h2>
+      <p class="hint">At the hazard now? Use your location. Otherwise, click the map.</p>
+      <button type="button" class="secondary" id="locate">Use my location</button>
+      <div id="map" class="map small"></div>
+      <p class="hint" id="locationHint" role="status"></p>
+
+      <label for="landmark">Nearby landmark</label>
+      <input type="text" id="landmark" maxlength="120" placeholder="Opposite the market" autocomplete="off">
+    </section>
+  </div>
+
+  <div class="check">
+    <button type="button" id="check">Check with AI</button>
+    <p class="hint" id="aiStatus"></p>
+  </div>
+
+  <section id="result" class="result" hidden>
+    <h2 id="resultTitle" tabindex="-1">AI suggestion</h2>
+    <p id="reason"></p>
+    <ul id="notes"></ul>
+    <div class="choices">
+      <div><label for="type">Hazard type</label>
+        <select id="type"><option value="">Choose a type</option>{% for t in types %}<option>{{ t }}</option>{% endfor %}</select></div>
+      <div><label for="severity">Severity</label>
+        <select id="severity"><option value="">Choose a severity</option>{% for s in severities %}<option>{{ s }}</option>{% endfor %}</select></div>
+      <button type="submit" id="submit">Submit report</button>
+    </div>
+    <p class="hint">Change anything that is wrong. Your choice is the one we save.</p>
+  </section>
+  <p id="message" class="message" role="alert" hidden></p>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='report.js') }}"></script>{% endblock %}

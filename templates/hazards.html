@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Hazards{% endblock %}
+{% block content %}
+<h1>Hazards on the road</h1>
+<p class="lead">{% if officer %}Check each report, then mark it Verified so drivers get a warning. Mark it Fixed to stop the warning.{% else %}Most severe first. Drivers are warned about hazards that an officer has verified.{% endif %}</p>
+<p id="message" class="message" role="alert" hidden></p>
+<div id="map" class="map"></div>
+<div class="filter">
+  <label for="show">Show</label>
+  <select id="show"><option value="open">Not fixed yet</option><option value="Reported">Waiting for a check</option><option value="all">All</option></select>
+  <p id="count" class="hint" role="status"></p>
+</div>
+<div id="list" class="list"></div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='hazards.js') }}"></script>{% endblock %}

@@ -1,0 +1,348 @@
+"""RoadWatch AI: people report road hazards, AI suggests a type and severity,
+an officer checks them, and drivers are warned before they reach them.
+
+Run it with:  python app.py      Then open:  http://localhost:5050
+"""
+import hashlib
+import hmac
+import math
+import secrets
+import time
+import uuid
+from datetime import datetime
+from functools import wraps
+from pathlib import Path
+
+from flask import Flask, jsonify, render_template, request, send_from_directory, session
+from waitress import serve
+
+import ai
+import db
+
+BASE = Path(__file__).parent
+UPLOADS = BASE / "uploads"
+SECRET_FILE = BASE / "secret.key"
+
+WARN_METRES = 300     # drivers are warned this far before a hazard
+GROUP_METRES = 50     # same type this close together = the same hazard
+STATUSES = ["Reported", "Verified", "In progress", "Fixed", "Rejected"]
+MALAWI = {"south": -17.2, "north": -9.3, "west": 32.6, "east": 36.0}
+MAP_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+AUDIO_TYPES = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/wav": "wav"}
+
+UPLOADS.mkdir(exist_ok=True)
+db.setup()
+if not SECRET_FILE.exists():
+    SECRET_FILE.write_text(secrets.token_hex(32))
+
+app = Flask(__name__)
+app.secret_key = SECRET_FILE.read_text().strip()
+app.config["MAX_CONTENT_LENGTH"] = 15 * 1024 * 1024  # 15 MB per report
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+
+# ---------- Small helpers ----------
+
+class Problem(Exception):
+    """Something went wrong that the user can understand. The message is shown on the page."""
+    def __init__(self, message, code=400):
+        super().__init__(message)
+        self.code = code
+
+
+@app.errorhandler(Problem)
+def show_problem(err):
+    return jsonify(error=str(err)), err.code
+
+
+@app.errorhandler(413)
+def too_big(_):
+    return jsonify(error="That file is too big. Use a smaller photo or a shorter recording."), 413
+
+
+def now():
+    return datetime.now().strftime("%Y-%m-%d %H:%M")
+
+
+def metres_between(lat1, lng1, lat2, lng2):
+    a = (math.sin(math.radians(lat2 - lat1) / 2) ** 2 + math.cos(math.radians(lat1))
+         * math.cos(math.radians(lat2)) * math.sin(math.radians(lng2 - lng1) / 2) ** 2)
+    return 2 * 6371000 * math.asin(math.sqrt(a))
+
+
+def number(name, low, high):
+    """Read a number from the form. Returns None if it is empty or out of range."""
+    try:
+        value = float(request.form.get(name, ""))
+    except ValueError:
+        return None
+    return value if low <= value <= high else None
+
+
+def read_photo():
+    """Return the photo's bytes, or None if no photo was sent."""
+    file = request.files.get("photo")
+    data = file.read() if file else b""
+    if not data:
+        return None
+    if not data.startswith(b"\xff\xd8\xff"):  # the page always converts photos to JPEG
+        raise Problem("That photo could not be read. Try a JPG or PNG photo.")
+    return data
+
+
+def read_audio():
+    """Return (bytes, file ending), or (None, None) if there is no recording."""
+    file = request.files.get("audio")
+    data = file.read() if file else b""
+    if not data:
+        return None, None
+    ending = AUDIO_TYPES.get((file.mimetype or "").split(";")[0])
+    if not ending:
+        raise Problem("That recording could not be read. Record it again.")
+    return data, ending
+
+
+def save_file(data, ending):
+    name = f"{uuid.uuid4().hex}.{ending}"
+    (UPLOADS / name).write_bytes(data)
+    return name
+
+
+# ---------- Safety ----------
+
+_recent = {}  # (action, visitor) -> times of their last tries
+
+
+def limit(action, most, minutes):
+    """Stop one visitor from using up the AI limit, sending spam or guessing passwords."""
+    visitor = request.remote_addr
+    if visitor == "127.0.0.1":  # the visitor came through our Cloudflare tunnel
+        visitor = request.headers.get("CF-Connecting-IP", visitor)
+    start = time.time() - minutes * 60
+    tries = [t for t in _recent.get((action, visitor), []) if t > start]
+    if len(tries) >= most:
+        raise Problem("Too many tries. Please wait a few minutes.", 429)
+    _recent[(action, visitor)] = tries + [time.time()]
+
+
+@app.before_request
+def same_site_only():
+    """Other websites must not be able to send changes using an officer's login."""
+    if request.method == "POST" and request.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+        raise Problem("This request came from another website.", 403)
+
+
+@app.after_request
+def safety_headers(reply):
+    reply.headers["X-Content-Type-Options"] = "nosniff"
+    reply.headers["X-Frame-Options"] = "DENY"
+    reply.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"  # the map service needs this
+    return reply
+
+
+def login_mark():
+    """Changes when the password changes, so old logins stop working."""
+    password = ai.settings()["OFFICER_PASSWORD"]
+    return hmac.new(app.secret_key.encode(), password.encode(), hashlib.sha256).hexdigest()
+
+
+def is_officer():
+    return (bool(ai.settings()["OFFICER_PASSWORD"])
+            and hmac.compare_digest(session.get("officer", ""), login_mark()))
+
+
+def officer_only(page):
+    @wraps(page)
+    def check(*args, **kwargs):
+        if not is_officer():
+            raise Problem("Only officers can do this. Please log in.", 403)
+        return page(*args, **kwargs)
+    return check
+
+
+@app.context_processor
+def for_every_page():
+    return {"officer": is_officer(), "config_js": {
+        "malawi": MALAWI, "tiles": MAP_TILES, "warnMetres": WARN_METRES,
+        "statuses": STATUSES, "severities": ai.SEVERITIES, "officer": is_officer()}}
+
+
+# ---------- Pages ----------
+
+@app.get("/")
+def report_page():
+    return render_template("report.html", page="report", types=ai.HAZARD_TYPES,
+                           severities=ai.SEVERITIES)
+
+
+@app.get("/drive")
+def drive_page():
+    return render_template("drive.html", page="drive")
+
+
+@app.get("/hazards")
+def hazards_page():
+    return render_template("hazards.html", page="hazards")
+
+
+@app.get("/login")
+def login_page():
+    return render_template("login.html", page="login",
+                           ready=bool(ai.settings()["OFFICER_PASSWORD"]))
+
+
+@app.get("/uploads/<name>")
+@officer_only
+def uploaded_file(name):
+    """Photos and voices can identify people, so only officers can open them."""
+    reply = send_from_directory(UPLOADS, name)
+    reply.headers["Cache-Control"] = "private, no-store"
+    return reply
+
+
+# ---------- Login ----------
+
+@app.post("/api/login")
+def login():
+    password = ai.settings()["OFFICER_PASSWORD"]
+    if len(password) < 8:
+        raise Problem("Set OFFICER_PASSWORD in key.env first. Use at least 8 characters.", 503)
+    limit("login", 8, 10)
+    if not hmac.compare_digest(request.form.get("password", "").encode(), password.encode()):
+        raise Problem("That password is not right.", 403)
+    session["officer"] = login_mark()
+    return jsonify(ok=True)
+
+
+@app.post("/api/logout")
+def logout():
+    session.clear()
+    return jsonify(ok=True)
+
+
+# ---------- Reporting ----------
+
+@app.get("/api/status")
+def status():
+    return jsonify(live=ai.has_key(), model=ai.settings()["GROQ_MODEL"])
+
+
+@app.post("/api/analyse")
+def analyse():
+    """Ask the AI for a suggestion. Nothing is saved as a report here."""
+    text = request.form.get("description", "").strip()[:1000]
+    photo = read_photo()
+    audio, ending = read_audio()
+    if not (text or photo or audio):
+        raise Problem("Add a photo, a recording or a description first.")
+    limit("analyse", 20, 10)
+    return jsonify(ai.analyse(text, photo, audio, ending, request.form.get("voice_language")))
+
+
+def find_same_hazard(hazard_type, lat, lng):
+    """Return an open hazard of the same type within 50 metres, or None."""
+    if hazard_type == "Other":
+        return None
+    nearby = [(metres_between(lat, lng, h["lat"], h["lng"]), h) for h in db.read(
+        "SELECT * FROM hazards WHERE hazard_type = ? AND status NOT IN ('Fixed', 'Rejected')",
+        (hazard_type,))]
+    nearby = [pair for pair in nearby if pair[0] <= GROUP_METRES]
+    return min(nearby, key=lambda pair: pair[0])[1] if nearby else None
+
+
+@app.post("/api/reports")
+def create_report():
+    form = request.form
+    text = form.get("description", "").strip()[:1000]
+    landmark = form.get("landmark", "").strip()[:120]
+    lat = number("lat", MALAWI["south"], MALAWI["north"])
+    lng = number("lng", MALAWI["west"], MALAWI["east"])
+    kind, severity = form.get("hazard_type"), form.get("severity")
+    photo = read_photo()
+    audio, ending = read_audio()
+
+    if not (text or photo or audio):
+        raise Problem("Add a photo, a recording or a description first.")
+    if lat is None or lng is None:
+        raise Problem("Mark the hazard on the map. It must be in Malawi.")
+    if not landmark:
+        raise Problem("Type a nearby landmark so people can find the hazard.")
+    if kind not in ai.HAZARD_TYPES or severity not in ai.SEVERITIES:
+        raise Problem("Choose a hazard type and a severity.")
+    limit("report", 15, 30)
+
+    same = find_same_hazard(kind, lat, lng)
+    if same:
+        hazard_id = same["id"]
+        # A worse report raises the severity, but never overrules an officer's check.
+        if same["status"] == "Reported" and ai.SEVERITIES.index(severity) < ai.SEVERITIES.index(same["severity"]):
+            db.write("UPDATE hazards SET severity = ?, updated = ? WHERE id = ?", (severity, now(), hazard_id))
+    else:
+        hazard_id, _ = db.write(
+            "INSERT INTO hazards (hazard_type, severity, landmark, lat, lng, created, updated)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)", (kind, severity, landmark, lat, lng, now(), now()))
+
+    db.write(
+        "INSERT INTO reports (hazard_id, created, description, landmark, lat, lng, hazard_type, severity,"
+        " photo, audio, ai_type, ai_severity, ai_reason, ai_source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (hazard_id, now(), text, landmark, lat, lng, kind, severity,
+         save_file(photo, "jpg") if photo else None, save_file(audio, ending) if audio else None,
+         form.get("ai_type", "")[:40], form.get("ai_severity", "")[:10],
+         form.get("reason", "")[:300], form.get("ai_source", "")[:10]))
+    count = db.read("SELECT COUNT(*) AS n FROM reports WHERE hazard_id = ?", (hazard_id,))[0]["n"]
+    return jsonify(hazard=hazard_id, reports=count, status=same["status"] if same else "Reported"), 201
+
+
+# ---------- Hazards ----------
+
+@app.get("/api/hazards")
+def list_hazards():
+    """Everyone sees the hazard and its status. Only officers see photos, voices and descriptions."""
+    officer = is_officer()
+    hazards = db.read(
+        "SELECT h.*, (SELECT COUNT(*) FROM reports r WHERE r.hazard_id = h.id) AS report_count"
+        " FROM hazards h WHERE ? OR h.status != 'Rejected'"
+        " ORDER BY h.status IN ('Fixed', 'Rejected'),"
+        " CASE h.severity WHEN 'High' THEN 0 WHEN 'Medium' THEN 1 ELSE 2 END, h.id DESC", (officer,))
+    if officer:
+        reports = db.read("SELECT * FROM reports ORDER BY id DESC")
+        for h in hazards:
+            h["reports"] = [r for r in reports if r["hazard_id"] == h["id"]]
+    return jsonify(hazards)
+
+
+@app.post("/api/hazards/<int:hazard_id>")
+@officer_only
+def change_hazard(hazard_id):
+    new_status, severity = request.form.get("status"), request.form.get("severity")
+    if new_status not in STATUSES or severity not in ai.SEVERITIES:
+        raise Problem("Choose a status and a severity from the lists.")
+    _, changed = db.write("UPDATE hazards SET status = ?, severity = ?, updated = ? WHERE id = ?",
+                          (new_status, severity, now(), hazard_id))
+    if not changed:
+        raise Problem("That hazard no longer exists.", 404)
+    return jsonify(ok=True)
+
+
+@app.post("/api/hazards/<int:hazard_id>/delete")
+@officer_only
+def delete_hazard(hazard_id):
+    files = db.read("SELECT photo, audio FROM reports WHERE hazard_id = ?", (hazard_id,))
+    db.write("DELETE FROM reports WHERE hazard_id = ?", (hazard_id,))
+    _, deleted = db.write("DELETE FROM hazards WHERE id = ?", (hazard_id,))
+    if not deleted:
+        raise Problem("That hazard no longer exists.", 404)
+    for row in files:
+        for name in (row["photo"], row["audio"]):
+            if name:
+                (UPLOADS / name).unlink(missing_ok=True)
+    return jsonify(ok=True)
+
+
+if __name__ == "__main__":
+    print("\n  RoadWatch AI is running. Open http://localhost:5050 in your browser.")
+    print("  Groq key:        ", "found" if ai.has_key() else "missing, so sample AI is used. Add it to key.env")
+    print("  Officer password:", "found" if len(ai.settings()["OFFICER_PASSWORD"]) >= 8
+          else "missing or too short. Add it to key.env")
+    print("  Press Ctrl+C to stop.\n")
+    serve(app, host="127.0.0.1", port=5050, threads=8)

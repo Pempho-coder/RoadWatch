@@ -1,0 +1,7 @@
+key.env
+secret.key
+roadwatch.db
+uploads/
+__pycache__/
+venv/
+backups/
