@@ -185,12 +185,12 @@ async function findRoute() {
 }
 $("retry").onclick = findRoute;
 
+const travelTimes = () => Number(document.querySelector('input[name="travel"]:checked').value);
 function drawTrip() {
   $("routeHazards").replaceChildren();
   $("routeHint").textContent = "";
   if (!trip) return;
-  const times = Number(document.querySelector('input[name="travel"]:checked').value);
-  $("routeWords").textContent = `About ${timeWords(trip.seconds * times)}, ${distanceWords(trip.metres)} by road`;
+  $("routeWords").textContent = `About ${timeWords(trip.seconds * travelTimes())}, ${distanceWords(trip.metres)} by road`;
   const gaps = [];
   if (trip.start_gap > 200) gaps.push(`The nearest road is ${distanceWords(trip.start_gap)} from your start.`);
   if (trip.end_gap > 200) gaps.push(`The nearest road is ${distanceWords(trip.end_gap)} from this place.`);

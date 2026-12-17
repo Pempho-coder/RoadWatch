@@ -76,12 +76,20 @@ function moveTo(place) {
     count++;
     say(`Caution. ${name(hazard)} ahead in ${round(metres)} metres.`);
   }
+  drawTripLeft(result);
   if (result.showing.length) {
     const { hazard, metres } = result.showing[0];
-    setSign("warn", `Caution: ${name(hazard).toLowerCase()} ahead`, `${round(metres)} metres`, `${hazard.severity} severity. ${hazard.landmark}${mode === "test" ? " (test drive)" : ""}`);
+    setSign("warn", `Caution: ${name(hazard).toLowerCase()} ahead`, `${round(metres)} metres`, `${hazard.severity} severity. ${hazard.landmark}`);
   } else {
-    setSign("clear", "No known hazard ahead", "", mode === "test" ? "Test drive. The car is simulated." : "Keep watching the road. Some hazards may not be reported yet.");
+    setSign("clear", "No known hazard ahead", "", result.next ? `Next: ${name(result.next.hazard).toLowerCase()} in ${distanceWords(result.next.metres)}. Keep watching the road.`
+      : "Keep watching the road. Some hazards may not be reported yet.");
   }
+}
+
+function drawTripLeft({ left }) {
+  if (!tripRules) return;
+  const part = left / tripRules.total;
+  $("tripLeft").textContent = `${distanceWords(left)} left, about ${timeWords(trip.seconds * travelTimes() * part)}`;
 }
 
 function begin(newMode, line = null) {
@@ -89,8 +97,12 @@ function begin(newMode, line = null) {
   rules = new WarningRules(CONFIG.warnMetres);
   tripRules = line && new RouteRules(line, CONFIG);
   count = 0;
-  map.setZoom(16);
+  map.setZoom(16, { animate: false });
   $("note").textContent = "";
+  document.body.classList.add("driving");  // hides the menu
+  $("simulated").hidden = mode !== "test";
+  $("tripLeft").hidden = !tripRules;
+  $("tripLeft").textContent = "";
   showPanel("driving");
   loadHazards();
   refresh = setInterval(loadHazards, 60000);
@@ -106,6 +118,7 @@ function finish(words) {
   car = null;
   if (start) me.setLatLng(start); else me.remove();  // back to where a trip can start from
   $("gps").textContent = "";
+  document.body.classList.remove("driving");
   showPanel(destination ? "place" : "search");
   if (moved && destination) findRoute();  // from where the driver is now
   $("note").textContent = `${words}. ${count} ${count === 1 ? "warning" : "warnings"} given.`;
