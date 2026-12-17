@@ -147,6 +147,7 @@ a.button:hover { background: #e3efea; }
 .panel .warning .warning-distance { font-size: 38px; }
 .driving .signboard, .driving .panel-toggle { display: none !important; }
 .driving.drive-page main { margin-top: 0; }
+#newRoute { width: 100%; margin-bottom: 10px; min-height: 52px; }
 .simulated { margin: 0 0 10px; padding: 6px 12px 3px; background: var(--yellow); border-radius: 6px; font-weight: 700; text-align: center; }
 .trip-left { font-size: 23px; line-height: 1.25; font-weight: 800; font-variant-numeric: tabular-nums; }
 .trip-left:empty { display: none; }

@@ -77,7 +77,9 @@ function moveTo(place) {
     say(`Caution. ${name(hazard)} ahead in ${round(metres)} metres.`);
   }
   drawTripLeft(result);
-  if (result.showing.length) {
+  if (!hazardsKnown) {  // never say "no known hazard" when we could not ask
+    setSign("idle", "No hazard list", "", "The hazards could not be loaded, so there are no warnings yet. Still trying.");
+  } else if (result.showing.length) {
     const { hazard, metres } = result.showing[0];
     setSign("warn", `Caution: ${name(hazard).toLowerCase()} ahead`, `${round(metres)} metres`, `${hazard.severity} severity. ${hazard.landmark}`);
   } else {
@@ -86,8 +88,18 @@ function moveTo(place) {
   }
 }
 
-function drawTripLeft({ left }) {
+let offRoute = false, arrived = false;
+function drawTripLeft({ off, left }) {
   if (!tripRules) return;
+  if (off && !offRoute) say("You have left the route. Warnings still work.");
+  offRoute = off;
+  $("newRoute").hidden = !off;
+  if (off) { $("tripLeft").textContent = "You are not on the blue route"; return; }
+  if (left <= 30 && !arrived && mode === "gps") {
+    arrived = true;
+    say("You have arrived. Warnings stay on until you stop.");
+  }
+  if (arrived) { $("tripLeft").textContent = "You have arrived. Press Stop when you have parked."; return; }
   const part = left / tripRules.total;
   $("tripLeft").textContent = `${distanceWords(left)} left, about ${timeWords(trip.seconds * travelTimes() * part)}`;
 }
@@ -103,6 +115,8 @@ function begin(newMode, line = null) {
   $("simulated").hidden = mode !== "test";
   $("tripLeft").hidden = !tripRules;
   $("tripLeft").textContent = "";
+  $("newRoute").hidden = !(mode === "gps" && destination && !line);  // set off before there was a route
+  offRoute = arrived = false;
   showPanel("driving");
   loadHazards();
   refresh = setInterval(loadHazards, 60000);
@@ -132,12 +146,32 @@ document.addEventListener("visibilitychange", () => { if (mode === "gps" && !doc
 
 $("stop").onclick = () => finish(mode === "test" ? "Test drive stopped" : "Trip ended");
 
-$("start").onclick = $("startTrip").onclick = () => {
+// Off the route: a passenger can ask for a new one. Warnings by direction carry on without it.
+function followTrip() {
+  const before = tripRules ? tripRules.byDirection : rules;
+  tripRules = new RouteRules(trip.line, CONFIG);
+  for (const id of before.active.keys()) tripRules.warned.add(id);  // already spoken about
+  offRoute = arrived = false;
+  $("tripLeft").hidden = false;
+  $("newRoute").hidden = true;
+}
+$("newRoute").onclick = async () => {
+  const button = $("newRoute");
+  button.disabled = true;  // at most once every 30 seconds
+  button.textContent = "Finding a new route";
+  const problem = await newRoute();
+  button.textContent = problem ? "No new route. Try again soon" : "Find a new route";
+  setTimeout(() => { button.disabled = false; button.textContent = "Find a new route"; }, 30000);
+};
+
+$("start").onclick = () => startGps(null);
+$("startTrip").onclick = () => startGps(trip && trip.line);
+function startGps(line) {
   if (!window.isSecureContext || !navigator.geolocation) {
     $("note").textContent = "GPS needs a secure link. Open this page with an https:// address. The README explains how.";
     return;
   }
-  begin("gps");
+  begin("gps", line);
   say("Warnings are on. Drive safely.");  // phones only allow sound that starts from a tap
   keepScreenOn();
   setSign("clear", "Finding your position");
@@ -150,7 +184,7 @@ $("start").onclick = $("startTrip").onclick = () => {
         return;
       }
       $("gps").textContent = `GPS on, within ${accuracy} metres. Keep this page open.`;
-      start = { lat: p.coords.latitude, lng: p.coords.longitude, from: "gps" };
+      start = { lat: p.coords.latitude, lng: p.coords.longitude, from: "gps", accuracy };
       moveTo(start);
     },
     err => {
@@ -163,7 +197,7 @@ $("start").onclick = $("startTrip").onclick = () => {
       }
     },
     { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
-};
+}
 
 // ----- Test drive: a simulated car follows a route you draw, or the chosen blue route -----
 function drawRoute() {

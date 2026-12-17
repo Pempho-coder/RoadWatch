@@ -170,9 +170,8 @@ async function findRoute() {
   try {
     const answer = await api(`/api/route?from=${start.lat},${start.lng}&to=${destination.lat},${destination.lng}`);
     if (run !== routeRun) return;
-    trip = answer;
-    tripEdge.setLatLngs(trip.line);
-    tripLine.setLatLngs(trip.line);
+    useTrip(answer);
+    if (mode === "gps") followTrip();  // the driver set off before the route arrived
     if (!mode) map.fitBounds(tripLine.getBounds(), { padding: [50, 50], paddingTopLeft: [50, 90] });
     $("travel").disabled = $("testTrip").disabled = false;
     drawTrip();
@@ -184,6 +183,23 @@ async function findRoute() {
   }
 }
 $("retry").onclick = findRoute;
+
+function useTrip(answer) {
+  trip = answer;
+  tripEdge.setLatLngs(trip.line);
+  tripLine.setLatLngs(trip.line);
+}
+// While driving: the old route stays until the new one is here. Returns the problem, or "".
+async function newRoute() {
+  const run = ++routeRun;
+  try {
+    const answer = await api(`/api/route?from=${start.lat},${start.lng}&to=${destination.lat},${destination.lng}`);
+    if (run !== routeRun || mode !== "gps") return "";
+    useTrip(answer);
+    followTrip();
+    return "";
+  } catch (err) { return err.message; }
+}
 
 const travelTimes = () => Number(document.querySelector('input[name="travel"]:checked').value);
 function drawTrip() {
