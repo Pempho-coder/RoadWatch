@@ -32,6 +32,9 @@
         </fieldset>
         <div class="drive-controls">
           <button type="button" id="startTrip">Start driving</button>
+          <button type="button" class="secondary" id="testTrip" disabled>Test drive</button>
+          <div><label for="tripPace">Test drive pace</label>
+            <select id="tripPace" autocomplete="off"><option value="1">Real time</option><option value="4" selected>4 times faster</option><option value="10">10 times faster</option></select></div>
           <a class="button" id="googleMaps" target="_blank" rel="noopener">Open in Google Maps</a>
         </div>
         <p class="hint">RoadWatch warnings do not work inside Google Maps.</p>

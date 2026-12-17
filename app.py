@@ -41,6 +41,7 @@ REPAIR_POINTS = {
 TOP_PLACES = 5
 
 ON_ROUTE_METRES = 30  # a hazard this close to the route's line is on the route
+OFF_ROUTE_METRES = 60  # further than this for 3 GPS readings means the driver left the route
 TRAVEL_TIMES = {"Car or taxi": 1, "Motorbike": 1, "Minibus": 1.5}  # times the route service's car time
 
 UPLOADS.mkdir(exist_ok=True)
@@ -178,7 +179,7 @@ def officer_only(page):
 @app.context_processor
 def for_every_page():
     return {"officer": is_officer(), "config_js": {
-        "malawi": MALAWI, "tiles": MAP_TILES, "warnMetres": WARN_METRES, "onRouteMetres": ON_ROUTE_METRES,
+        "malawi": MALAWI, "tiles": MAP_TILES, "warnMetres": WARN_METRES, "onRouteMetres": ON_ROUTE_METRES, "offRouteMetres": OFF_ROUTE_METRES,
         "statuses": STATUSES, "severities": ai.SEVERITIES, "officer": is_officer()}}
 
 

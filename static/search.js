@@ -164,7 +164,7 @@ async function findRoute() {
   drawMapsLink();
   drawTrip();
   $("retry").hidden = true;
-  $("travel").disabled = true;
+  $("travel").disabled = $("testTrip").disabled = true;
   if (!start) { $("routeWords").textContent = "Set your start to see the route."; return; }
   $("routeWords").textContent = "Finding the route.";
   try {
@@ -174,7 +174,7 @@ async function findRoute() {
     tripEdge.setLatLngs(trip.line);
     tripLine.setLatLngs(trip.line);
     if (!mode) map.fitBounds(tripLine.getBounds(), { padding: [50, 50], paddingTopLeft: [50, 90] });
-    $("travel").disabled = false;
+    $("travel").disabled = $("testTrip").disabled = false;
     drawTrip();
   } catch (err) {
     if (run !== routeRun) return;

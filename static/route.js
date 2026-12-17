@@ -1,23 +1,34 @@
 // The rules for routes: distances, times and which hazards are on the route. No map and no page here.
 // line: [[lat, lng], ...], the road the driver will follow.
 
-// For each hazard near the line: how far along the route it is, and how far from the line. Nearest to the start first.
-function hazardsOnRoute(line, hazards, within) {
-  const rad = Math.PI / 180, metre = 6371000 * rad;  // metres in one degree north
-  return hazards.map(h => {
-    const east = metre * Math.cos(h.lat * rad);
-    let before = 0, best = { off: Infinity, along: 0 };
-    for (let i = 1; i < line.length; i++) {
-      const ax = (line[i - 1][1] - h.lng) * east, ay = (line[i - 1][0] - h.lat) * metre;
-      const dx = (line[i][1] - h.lng) * east - ax, dy = (line[i][0] - h.lat) * metre - ay;
-      const length = Math.hypot(dx, dy);
-      const part = length ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / length ** 2)) : 0;
-      const off = Math.hypot(ax + dx * part, ay + dy * part);
-      if (off < best.off) best = { off, along: before + length * part };
-      before += length;
-    }
-    return { hazard: h, ...best };
-  }).filter(found => found.off <= within).sort((a, b) => a.along - b.along);
+// How far along the road each point of the line is, in metres.
+function measureLine(line) {
+  const at = p => ({ lat: p[0], lng: p[1] }), sums = [0];
+  for (let i = 1; i < line.length; i++) sums.push(sums[i - 1] + metresBetween(at(line[i - 1]), at(line[i])));
+  return sums;
+}
+
+// The nearest point of the line to a place: "off" is how far away it is, "along" is how far along the road.
+// from and to: only look at this part of the road, so a road that comes back beside itself does not confuse us.
+function nearestOnLine(line, sums, place, from = -Infinity, to = Infinity) {
+  const rad = Math.PI / 180, north = 6371000 * rad, east = north * Math.cos(place.lat * rad);  // metres in one degree
+  let best = { off: Infinity, along: 0 };
+  for (let i = 1; i < line.length; i++) {
+    if (sums[i] < from || sums[i - 1] > to) continue;
+    const ax = (line[i - 1][1] - place.lng) * east, ay = (line[i - 1][0] - place.lat) * north;
+    const dx = (line[i][1] - place.lng) * east - ax, dy = (line[i][0] - place.lat) * north - ay;
+    const square = dx * dx + dy * dy;
+    const part = square ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / square)) : 0;
+    const off = Math.hypot(ax + dx * part, ay + dy * part);
+    if (off < best.off) best = { off, along: sums[i - 1] + (sums[i] - sums[i - 1]) * part };
+  }
+  return best;
+}
+
+// The hazards within some metres of the line, nearest to the start first.
+function hazardsOnRoute(line, hazards, within, sums = measureLine(line)) {
+  return hazards.map(h => ({ hazard: h, ...nearestOnLine(line, sums, h) }))
+    .filter(found => found.off <= within).sort((a, b) => a.along - b.along);
 }
 
 function distanceWords(metres) {

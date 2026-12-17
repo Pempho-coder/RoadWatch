@@ -8,6 +8,7 @@ const me = L.marker([0, 0], { zIndexOffset: 1000, interactive: false, icon: L.di
 let hazards = [], hazardsKnown = false, rules = null, mode = null;   // mode: null, "gps" or "test"
 let watch = null, wakeLock = null, refresh = null, count = 0, sound = null;
 let route = [], car = null;
+let tripRules = null;                         // only when the driver follows a chosen route
 
 // ----- Hazards: a copy is kept on this device, so warnings still work if the signal drops -----
 function useHazards(all, savedAt) {
@@ -70,7 +71,7 @@ function setSign(state, kind, distance = "", detail = "") {
 function moveTo(place) {
   me.setLatLng(place).addTo(map);
   map.panTo(place, { animate: mode === "gps" });
-  const result = rules.update(place, hazards);
+  const result = (tripRules || rules).update(place, hazards);
   for (const { hazard, metres } of result.speak) {
     count++;
     say(`Caution. ${name(hazard)} ahead in ${round(metres)} metres.`);
@@ -83,9 +84,10 @@ function moveTo(place) {
   }
 }
 
-function begin(newMode) {
+function begin(newMode, line = null) {
   mode = newMode;
   rules = new WarningRules(CONFIG.warnMetres);
+  tripRules = line && new RouteRules(line, CONFIG);
   count = 0;
   map.setZoom(16);
   $("note").textContent = "";
@@ -95,7 +97,7 @@ function begin(newMode) {
 }
 function finish(words) {
   const moved = mode === "gps" && start;
-  mode = null;
+  mode = tripRules = null;
   clearInterval(refresh);
   if (watch !== null) navigator.geolocation.clearWatch(watch);
   watch = null;
@@ -150,7 +152,7 @@ $("start").onclick = $("startTrip").onclick = () => {
     { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
 };
 
-// ----- Test drive: a simulated car follows a route you draw -----
+// ----- Test drive: a simulated car follows a route you draw, or the chosen blue route -----
 function drawRoute() {
   routeLine.setLatLngs(route);
   let metres = 0;
@@ -169,14 +171,23 @@ $("clear").onclick = () => { if (!mode) { route = []; drawRoute(); } };
 $("testStart").onclick = () => {
   if (route.length < 2) { $("route").textContent = "Click at least 2 points along a road first."; return; }
   begin("test");
+  simulate(route, $("speed").value, $("pace").value);
+};
+$("testTrip").onclick = () => {
+  if (!trip) return;
+  begin("test", trip.line);
+  simulate(trip.line.map(([lat, lng]) => ({ lat, lng })), 60, $("tripPace").value);
+};
+
+function simulate(points, speed, pace) {
   const thisCar = car = { leg: 0, done: 0, last: performance.now() };
   const timer = setInterval(() => {
     if (car !== thisCar) { clearInterval(timer); return; }
     const time = performance.now();
-    let metres = $("speed").value / 3.6 * Math.min(1, (time - car.last) / 1000) * $("pace").value;
+    let metres = speed / 3.6 * Math.min(1, (time - car.last) / 1000) * pace;
     car.last = time;
     while (metres > 0) {  // small steps, so a fast pace cannot jump past a warning
-      const from = route[car.leg], to = route[car.leg + 1];
+      const from = points[car.leg], to = points[car.leg + 1];
       const length = metresBetween(from, to), step = Math.min(metres, 10, length - car.done);
       car.done += step;
       metres -= step;
@@ -185,8 +196,8 @@ $("testStart").onclick = () => {
       if (car.done >= length - 0.001) {
         car.leg++;
         car.done = 0;
-        if (car.leg >= route.length - 1) { clearInterval(timer); finish("Test drive finished"); return; }
+        if (car.leg >= points.length - 1) { clearInterval(timer); finish("Test drive finished"); return; }
       }
     }
   }, 100);
-};
+}
