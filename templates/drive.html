@@ -1,45 +1,100 @@
 {% extends "base.html" %}
 {% block title %}Drive{% endblock %}
 {% block content %}
-<h1 class="drive-title">Drive with warnings</h1>
-
-<div id="warning" class="warning" data-state="idle">
-  <svg class="triangle" viewBox="0 0 120 108" aria-hidden="true">
-    <path d="M60 8 112 100H8Z" fill="#ffc20e" stroke="#c8102e" stroke-width="12" stroke-linejoin="round"/>
-    <path d="M60 38v32M60 82v2" stroke="#16211d" stroke-width="10" stroke-linecap="round"/>
-  </svg>
-  <div class="warning-words">
-    <p class="warning-kind" id="warningKind">Press Start driving before you set off</p>
-    <p class="warning-distance" id="warningDistance"></p>
-    <p id="warningDetail">You will see and hear each warning. Do not use the phone while you drive.</p>
+<div class="drive" id="drive" data-panel="search">
+  <div class="drive-map">
+    <div id="map" class="map"></div>
+    <form id="searchForm" class="search" role="search" autocomplete="off">
+      <label for="where" class="only-read">Where are you going?</label>
+      <input type="text" id="where" maxlength="100" placeholder="Where are you going?" enterkeyhint="search">
+      <button type="submit">Search</button>
+    </form>
   </div>
+
+  <section class="panel" aria-label="Your trip">
+    <button type="button" class="panel-toggle" id="panelToggle" aria-expanded="true" aria-controls="panelBody">Show more map</button>
+    <div id="panelBody" class="panel-body">
+      <p id="note" class="note" role="status"></p>
+
+      <div id="placePanel" hidden>
+        <button type="button" class="plain" id="back">Back to search</button>
+        <h1 id="placeName" tabindex="-1"></h1>
+        <p id="placeArea"></p>
+        <p id="routeWords" class="route-words" role="status"></p>
+        <p id="routeHint" class="hint"></p>
+        <button type="button" class="secondary" id="retry" hidden>Try the route again</button>
+        <div id="routeHazards" role="status"></div>
+        <fieldset id="travel" class="travel">
+          <legend>How will you travel?</legend>
+          {% for name, times in travel.items() %}
+          <label><input type="radio" name="travel" value="{{ times }}" {% if loop.first %}checked{% endif %}> {{ name }}</label>
+          {% endfor %}
+        </fieldset>
+        <div class="drive-controls">
+          <button type="button" id="startTrip">Start driving</button>
+          <a class="button" id="googleMaps" target="_blank" rel="noopener">Open in Google Maps</a>
+        </div>
+        <p class="hint">RoadWatch warnings do not work inside Google Maps.</p>
+      </div>
+
+      <div id="startBlock" class="start-block">
+        <p id="startWords" role="status">Show where you are to see distances and routes.</p>
+        <button type="button" class="secondary" id="locate">Use my location</button>
+        <button type="button" class="plain" id="pickStart">Set my start on the map</button>
+      </div>
+
+      <div id="foundPanel">
+        <p id="resultWords" class="hint" role="status"></p>
+        <ul id="results" class="results"></ul>
+      </div>
+
+      <div id="searchPanel">
+        <h1>Drive without a destination</h1>
+        <p>You will see and hear a warning before each verified hazard. Press Start before you set off. Do not use the phone while you drive.</p>
+        <div class="drive-controls">
+          <button type="button" id="start">Start driving</button>
+          <button type="button" class="secondary" id="testSound">Test the sound</button>
+        </div>
+        <p class="hint" id="summary">Loading hazards.</p>
+        <details id="test">
+          <summary>Test drive without moving</summary>
+          <p>Click along a road on the map to draw a route, then start. A simulated car drives it and gets the same warnings.</p>
+          <div class="drive-controls">
+            <button type="button" id="testStart">Start test drive</button>
+            <button type="button" class="secondary" id="undo">Remove last point</button>
+            <button type="button" class="secondary" id="clear">Clear route</button>
+            <div><label for="speed">Car speed</label>
+              <select id="speed"><option value="60">60 km/h</option><option value="80">80 km/h</option><option value="100">100 km/h</option></select></div>
+            <div><label for="pace">Pace</label>
+              <select id="pace"><option value="1">Real time</option><option value="4" selected>4 times faster</option><option value="10">10 times faster</option></select></div>
+          </div>
+          <p id="route" class="hint" role="status">No route yet.</p>
+        </details>
+        <p class="hint">Places and routes use OpenStreetMap data, through Nominatim and OSRM. Your start is sent to OSRM to find a route.</p>
+      </div>
+
+      <div id="drivingPanel" hidden>
+        <div id="warning" class="warning" data-state="idle">
+          <svg class="triangle" viewBox="0 0 120 108" aria-hidden="true">
+            <path d="M60 8 112 100H8Z" fill="#ffc20e" stroke="#c8102e" stroke-width="12" stroke-linejoin="round"/>
+            <path d="M60 38v32M60 82v2" stroke="#16211d" stroke-width="10" stroke-linecap="round"/>
+          </svg>
+          <div class="warning-words">
+            <p class="warning-kind" id="warningKind"></p>
+            <p class="warning-distance" id="warningDistance"></p>
+            <p id="warningDetail"></p>
+          </div>
+        </div>
+        <p id="gps" class="hint" role="status"></p>
+        <button type="button" id="stop" class="stop">Stop</button>
+      </div>
+    </div>
+  </section>
 </div>
-
-<div class="drive-controls">
-  <button type="button" id="start">Start driving</button>
-  <button type="button" class="secondary" id="testSound">Test the sound</button>
-  <p id="gps" class="hint" role="status"></p>
-</div>
-
-<div id="map" class="map"></div>
-<p class="hint" id="summary">Loading hazards.</p>
-
-<details id="test">
-  <summary>Test drive without moving</summary>
-  <p>Click along a road on the map to draw a route, then start. A simulated car drives it and gets the same warnings.</p>
-  <div class="drive-controls">
-    <button type="button" id="testStart">Start test drive</button>
-    <button type="button" class="secondary" id="undo">Remove last point</button>
-    <button type="button" class="secondary" id="clear">Clear route</button>
-    <div><label for="speed">Car speed</label>
-      <select id="speed"><option value="60">60 km/h</option><option value="80">80 km/h</option><option value="100">100 km/h</option></select></div>
-    <div><label for="pace">Pace</label>
-      <select id="pace"><option value="1">Real time</option><option value="4" selected>4 times faster</option><option value="10">10 times faster</option></select></div>
-  </div>
-  <p id="route" class="hint" role="status">No route yet.</p>
-</details>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='warnings.js') }}"></script>
+<script src="{{ url_for('static', filename='route.js') }}"></script>
 <script src="{{ url_for('static', filename='drive.js') }}"></script>
+<script src="{{ url_for('static', filename='search.js') }}"></script>
 {% endblock %}

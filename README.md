@@ -30,7 +30,7 @@ Anyone with that address can open the app, so use a strong officer password. The
 | Community member | **Report a hazard:** add a photo, voice or text, use GPS or click the map, check the AI's suggestion, submit |
 | Officer | **Officer login**, then **Reports:** mark a report Verified, In progress, Fixed or Rejected, or download the filtered list as a CSV file |
 | Everyone | **Reports:** see the hazards by district, filter, sort and group them. **My reports** shows the status of what this device sent |
-| Driver | **Drive:** press Start driving before setting off and keep the page open |
+| Driver | **Drive:** search for a destination to see the route and its verified hazards, or drive without one. Press Start driving before setting off and keep the page open |
 
 To try warnings without moving, open **Test drive without moving** on the Drive page and click a route on the map. A simulated car uses the same warning rules.
 
@@ -60,6 +60,14 @@ Officers can ask a question at the top of the Reports page. The AI only turns it
 - The AI can misread a question, so the page always shows which filters it set. One question can use only one district at a time.
 - The ranking is a planning aid, not an engineering inspection.
 
+## Drive page: search and route
+
+- Common places and nicknames, such as BICC, come from `static/places.json` and appear while you type. Add your own there. Other places are searched on Nominatim only when you press Search.
+- The route comes from the free OSRM demo server. Place answers are saved for 30 days and routes for 7 days in `roadwatch.db`.
+- A verified hazard within 30 metres of the route's line counts as on the route (`ON_ROUTE_METRES` in `app.py`).
+- Car and motorbike use OSRM's car time. Minibus is 1.5 times that, which is our own guess (`TRAVEL_TIMES` in `app.py`). Traffic and waiting are not included.
+- **Not built yet (step 2):** warnings measured along the route, a test drive on the route, and photos of the place. Until then, driving to a destination uses the same direction rule as driving without one.
+
 ## Rules
 
 - Only Verified and In progress hazards give warnings.
@@ -69,6 +77,9 @@ Officers can ask a question at the top of the Reports page. The AI only turns it
 
 ## Limits
 
+- Place search and routes need internet and free services that can stop without notice. Warnings still work without them.
+- The start of a trip is sent to OSRM, and saved here with the route for 7 days.
+- OSRM does not know about our hazards, so the route can go through them, even a blocked road. The page shows how many are on it.
 - District borders are simplified. A report very close to a border, or on a road along the Mozambique border, can get the neighbouring district or "Unknown". The cities of Lilongwe, Blantyre, Zomba and Mzuzu count as part of their districts (Mzuzu is in Mzimba).
 - "2 or more people" counts reports. The app cannot tell if one person reported twice.
 - My reports is kept in the browser. It is lost if the browser's data is cleared, and other people who use the same device can see it.
@@ -93,8 +104,10 @@ Officers can ask a question at the top of the Reports page. The AI only turns it
 | `ai.py` | AI prompt, Groq calls and keyword rules |
 | `db.py` | The SQLite database |
 | `districts.py`, `static/districts.json` | Finds the district of a GPS position |
+| `maps.py`, `static/places.json` | Place search, routes, and our list of common places |
+| `static/search.js`, `static/route.js` | The Drive page's search and route, and the rules for hazards on a route |
 | `static/filters.js` | The rules for filtering, sorting and counting reports |
-| `test_reports.py`, `test_filters.js` | Tests. Run `python -m unittest` and `node test_filters.js` |
+| `test_reports.py`, `test_maps.py`, `test_filters.js`, `test_route.js` | Tests. Run `python -m unittest`, `node test_filters.js` and `node test_route.js` |
 | `static/warnings.js` | The rules that decide when to warn |
 | `static/drive.js` | GPS, sound and the test drive |
 | `static/common.js` | The map and calls to the server |

@@ -1,20 +1,23 @@
 const map = createMap("map");
+map.zoomControl.setPosition("bottomright");
 const hazardMarkers = L.layerGroup().addTo(map);
-const routeLine = L.polyline([], { color: "#1769d1", weight: 5 }).addTo(map);
-const me = L.marker([0, 0], { zIndexOffset: 1000, interactive: false, icon: L.divIcon({ className: "", iconSize: [26, 26], iconAnchor: [13, 13],
-  html: '<svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" fill="#1769d1" stroke="#fff" stroke-width="4"/></svg>' }) });
+const routeLine = L.polyline([], { color: "#4a5054", weight: 5, dashArray: "8 8" }).addTo(map);
+const me = L.marker([0, 0], { zIndexOffset: 1000, interactive: false, icon: L.divIcon({ className: "", iconSize: [32, 42], iconAnchor: [16, 40],
+  html: '<svg width="32" height="42" viewBox="0 0 32 42"><path d="M16 40C9 29 3 23 3 15a13 13 0 0 1 26 0c0 8-6 14-13 25Z" fill="#c8102e" stroke="#fff" stroke-width="3"/><circle cx="16" cy="15" r="5" fill="#fff"/></svg>' }) });
 
-let hazards = [], rules = null, mode = null;   // mode: null, "gps" or "test"
+let hazards = [], hazardsKnown = false, rules = null, mode = null;   // mode: null, "gps" or "test"
 let watch = null, wakeLock = null, refresh = null, count = 0, sound = null;
 let route = [], car = null;
 
 // ----- Hazards: a copy is kept on this device, so warnings still work if the signal drops -----
 function useHazards(all, savedAt) {
   hazards = all.filter(h => h.status === "Verified" || h.status === "In progress");
+  hazardsKnown = true;
   hazardMarkers.clearLayers();
   hazards.forEach(h => hazardMarker(h).addTo(hazardMarkers));
   const n = hazards.length;
   $("summary").textContent = `${n ? `${n} verified ${n === 1 ? "hazard" : "hazards"}` : "No verified hazards yet"}. ${savedAt}`;
+  drawRouteHazards();  // the ones on the chosen route, in search.js
 }
 const clock = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
@@ -85,12 +88,13 @@ function begin(newMode) {
   rules = new WarningRules(CONFIG.warnMetres);
   count = 0;
   map.setZoom(16);
-  $("start").textContent = mode === "gps" ? "Stop driving" : "Start driving";
-  $("testStart").textContent = mode === "test" ? "Stop test drive" : "Start test drive";
+  $("note").textContent = "";
+  showPanel("driving");
   loadHazards();
   refresh = setInterval(loadHazards, 60000);
 }
 function finish(words) {
+  const moved = mode === "gps" && start;
   mode = null;
   clearInterval(refresh);
   if (watch !== null) navigator.geolocation.clearWatch(watch);
@@ -98,11 +102,11 @@ function finish(words) {
   if (wakeLock) wakeLock.release().catch(() => {});
   wakeLock = null;
   car = null;
-  me.remove();
+  if (start) me.setLatLng(start); else me.remove();  // back to where a trip can start from
   $("gps").textContent = "";
-  $("start").textContent = "Start driving";
-  $("testStart").textContent = "Start test drive";
-  setSign("idle", words, "", `${count} ${count === 1 ? "warning" : "warnings"} given.`);
+  showPanel(destination ? "place" : "search");
+  if (moved && destination) findRoute();  // from where the driver is now
+  $("note").textContent = `${words}. ${count} ${count === 1 ? "warning" : "warnings"} given.`;
 }
 
 // ----- Real driving with GPS -----
@@ -111,11 +115,11 @@ async function keepScreenOn() {
 }
 document.addEventListener("visibilitychange", () => { if (mode === "gps" && !document.hidden) keepScreenOn(); });
 
-$("start").onclick = () => {
-  if (mode === "gps") return finish("Trip ended");
-  if (mode) finish("Test drive stopped");
+$("stop").onclick = () => finish(mode === "test" ? "Test drive stopped" : "Trip ended");
+
+$("start").onclick = $("startTrip").onclick = () => {
   if (!window.isSecureContext || !navigator.geolocation) {
-    setSign("idle", "GPS needs a secure link", "", "Open this page with an https:// address. The README explains how.");
+    $("note").textContent = "GPS needs a secure link. Open this page with an https:// address. The README explains how.";
     return;
   }
   begin("gps");
@@ -131,12 +135,13 @@ $("start").onclick = () => {
         return;
       }
       $("gps").textContent = `GPS on, within ${accuracy} metres. Keep this page open.`;
-      moveTo({ lat: p.coords.latitude, lng: p.coords.longitude });
+      start = { lat: p.coords.latitude, lng: p.coords.longitude, from: "gps" };
+      moveTo(start);
     },
     err => {
       if (err.code === 1) {
         finish("Location is blocked");
-        $("warningDetail").textContent = "Allow location for this page in your browser, then start again.";
+        $("note").textContent = "Location is blocked. Allow location for this page in your browser, then start again.";
       } else {
         $("gps").textContent = "GPS signal lost. Still trying.";
         setSign("idle", "GPS signal lost", "", "Warnings are paused until the signal returns.");
@@ -154,7 +159,7 @@ function drawRoute() {
     : `${route.length} points, ${(metres / 1000).toFixed(1)} km.`;
 }
 map.on("click", e => {
-  if (!$("test").open || mode) return;
+  if (picking || destination || !$("test").open || mode) return;
   route.push({ lat: e.latlng.lat, lng: e.latlng.lng });
   drawRoute();
 });
@@ -162,11 +167,8 @@ $("undo").onclick = () => { if (!mode) { route.pop(); drawRoute(); } };
 $("clear").onclick = () => { if (!mode) { route = []; drawRoute(); } };
 
 $("testStart").onclick = () => {
-  if (mode === "test") return finish("Test drive stopped");
-  if (mode) finish("Trip ended");
   if (route.length < 2) { $("route").textContent = "Click at least 2 points along a road first."; return; }
   begin("test");
-  $("warning").scrollIntoView({ block: "start", behavior: "smooth" });
   const thisCar = car = { leg: 0, done: 0, last: performance.now() };
   const timer = setInterval(() => {
     if (car !== thisCar) { clearInterval(timer); return; }
@@ -188,7 +190,3 @@ $("testStart").onclick = () => {
     }
   }, 100);
 };
-
-loadHazards().then(() => {
-  if (hazards.length) map.fitBounds(hazards.map(h => [h.lat, h.lng]), { maxZoom: 15, padding: [40, 40] });
-});

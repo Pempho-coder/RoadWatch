@@ -23,6 +23,9 @@ CREATE TABLE IF NOT EXISTS repairs (
     hazard_id INTEGER NOT NULL REFERENCES hazards(id),
     before_photo TEXT NOT NULL, after_photo TEXT NOT NULL,
     result TEXT NOT NULL, reason TEXT NOT NULL, created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS map_answers (
+    service TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL, saved REAL NOT NULL,
+    PRIMARY KEY (service, question));
 CREATE TABLE IF NOT EXISTS ai_answers (question TEXT PRIMARY KEY, answer TEXT NOT NULL);
 """
 

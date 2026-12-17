@@ -77,6 +77,33 @@ Rules for all three:
 - Officers see the original words with "AI translation, may contain mistakes" beside the English.
 - Old saved AI answers must not break.
 
+### 4. New Drive page flow
+
+Keep our green road-sign style. Do not copy Google's logo, icons or colours. This takes the place of most of part 3.
+
+**Layout.** A large map with a search bar on top, and a panel that slides up from the bottom on phones or sits at the side on computers. The panel shows search results, place details or driving.
+
+**Step 1: search, distance, route, times and hazards on the route**
+
+- Suggest common Malawi places and nicknames (such as BICC) from a small file while the person types. Its coordinates come from Nominatim, never from memory, and we check the list.
+- For other places, call Nominatim only on Enter or Search, at most once a second, from the server, with saved results.
+- Show name, district and straight-line distance, such as "850 m away". Show the person as a red pin. If location is missing or weak, they tap the map to set their start.
+- Place details: name, area, road distance, travel time, and the verified hazards on the route by severity.
+- The route comes from `router.project-osrm.org` through the server, at most once a second, and is saved. Draw it as a thick bright blue line with a white edge, with a green flag at the destination.
+- Travel choices: Car or taxi, Motorbike (same time) and Minibus (1.5 times, a setting). Say "about", and that traffic and waiting are not included.
+- "Open in Google Maps" button, using a link that needs no key.
+
+**Step 2: driving, test drive and photos**
+
+- Up to 3 photos near the place from Wikimedia Commons, with author and licence. If there are none, say "No free photos of this area yet".
+- While driving, hide the menu and search. Show the moving red pin, blue route, distance and time left, the warning panel and a large Stop button.
+- Warn only about verified hazards within 30 metres of the route, 300 metres ahead, measured along the route.
+- More than 60 metres off the route for several readings: use the direction rule and offer a new route.
+- The test drive moves a simulated car along the real route, clearly labelled as simulated.
+- Driving without a destination must still work.
+
+If a service fails, say so and keep the map and warnings working. Never say a route is safe. Use saved fake replies in automated tests.
+
 ## Part 2. Make the app easier to follow
 
 - Menu: **Home, Report, Drive, Reports**, and a smaller Officer login.
@@ -166,6 +193,8 @@ After each part, update `README.md` with what was built and its limits, and tick
 - [ ] Presentation build 1. AI repair check
 - [ ] Presentation build 2. Ask RoadWatch
 - [ ] Presentation build 3. Smarter reporting
+- [ ] Presentation build 4, step 1. Drive: search and route
+- [ ] Presentation build 4, step 2. Drive: driving, test drive and photos
 - [ ] Part 2. Easier to follow
 - [ ] Part 3. Destination and routes
 - [ ] Part 4. Accidents

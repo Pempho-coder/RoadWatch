@@ -61,4 +61,4 @@ Photo, voice and text reports; live AI with a sample fallback; saved AI answers;
 
 **`BUILD_PLAN.md` is our plan now. It replaces the old task list that was here.** Build one part at a time, in its order, and stop after each part until we say it works. Where it changes a rule in this file, the plan wins.
 
-Tests: `python -m unittest`, and `node test_filters.js` if Node is installed. They use a temporary database and never call Groq.
+Tests: `python -m unittest`, and `node test_filters.js` and `node test_route.js` if Node is installed. They use a temporary database and never call Groq.

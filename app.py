@@ -19,6 +19,7 @@ from waitress import serve
 import ai
 import db
 import districts
+import maps
 
 BASE = Path(__file__).parent
 UPLOADS = BASE / "uploads"
@@ -38,6 +39,9 @@ REPAIR_POINTS = {
     "each_day_open": 1, "most_for_days": 20,
 }
 TOP_PLACES = 5
+
+ON_ROUTE_METRES = 30  # a hazard this close to the route's line is on the route
+TRAVEL_TIMES = {"Car or taxi": 1, "Motorbike": 1, "Minibus": 1.5}  # times the route service's car time
 
 UPLOADS.mkdir(exist_ok=True)
 db.setup()
@@ -174,7 +178,7 @@ def officer_only(page):
 @app.context_processor
 def for_every_page():
     return {"officer": is_officer(), "config_js": {
-        "malawi": MALAWI, "tiles": MAP_TILES, "warnMetres": WARN_METRES,
+        "malawi": MALAWI, "tiles": MAP_TILES, "warnMetres": WARN_METRES, "onRouteMetres": ON_ROUTE_METRES,
         "statuses": STATUSES, "severities": ai.SEVERITIES, "officer": is_officer()}}
 
 
@@ -188,7 +192,7 @@ def report_page():
 
 @app.get("/drive")
 def drive_page():
-    return render_template("drive.html", page="drive")
+    return render_template("drive.html", page="drive", travel=TRAVEL_TIMES)
 
 
 @app.get("/reports")
@@ -329,6 +333,40 @@ def my_reports():
         "SELECT r.id AS report, r.created, h.hazard_type, h.district, h.status FROM reports r"
         f" JOIN hazards h ON h.id = r.hazard_id WHERE r.id IN ({','.join('?' * len(numbers))})"
         " ORDER BY r.id DESC", numbers))
+
+
+# ---------- Places and routes ----------
+
+@app.get("/api/places")
+def find_places():
+    text = request.args.get("q", "").strip()[:100]
+    if len(text) < 2:
+        raise Problem("Type the name of a place first.")
+    limit("places", 30, 10)
+    try:
+        return jsonify(maps.search(text))
+    except maps.MapError as err:
+        raise Problem(str(err), 503)
+
+
+def place_in_malawi(name):
+    try:
+        lat, lng = (float(part) for part in request.args.get(name, "").split(","))
+    except ValueError:
+        raise Problem("Choose a start and a destination.")
+    if not (MALAWI["south"] <= lat <= MALAWI["north"] and MALAWI["west"] <= lng <= MALAWI["east"]):
+        raise Problem("The start and the destination must be in Malawi.")
+    return lat, lng
+
+
+@app.get("/api/route")
+def find_route():
+    start, end = place_in_malawi("from"), place_in_malawi("to")
+    limit("route", 60, 10)
+    try:
+        return jsonify(maps.route(start, end))
+    except maps.MapError as err:
+        raise Problem(str(err), 503)
 
 
 # ---------- Hazards ----------
