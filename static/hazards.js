@@ -116,6 +116,7 @@ function repairCheck(h) {
 }
 
 async function act(change) {
+  hideBrief();
   show("");
   try { await change(); } catch (err) { show(err.message); }
   await load();
@@ -155,6 +156,84 @@ function writeAddress(f) {
   const address = new URLSearchParams(CHOICES.filter(id => f[id]).map(id => [id, f[id]])).toString();
   history.replaceState(null, "", location.pathname + (address ? "?" + address : "") + location.hash);
 }
+// ----- Ask RoadWatch: the AI picks filters, our code ranks, and the AI describes the top places -----
+let askRun = 0;
+function hideBrief() {  // a brief must never stay beside filters or statuses it was not made for
+  askRun++;
+  if (!$("ask")) return;
+  $("brief").hidden = true;
+  $("askWords").textContent = "";
+}
+function filterWords() {
+  const on = FILTERS.filter(id => $(id).value.trim())
+    .map(id => id === "q" ? `landmark "${$(id).value.trim()}"` : $(id).selectedOptions[0].textContent);
+  return on.length ? on.join(", ") : "all reports that are not fixed yet";
+}
+
+function drawBrief(answer, about) {
+  const advice = "This is a planning aid, not an engineering inspection.";
+  const heading = `What to repair first: ${about}`;
+  const counted = `${answer.places.length} of ${answer.open} open ${answer.open === 1 ? "place" : "places"}, most urgent first.`;
+  const lines = answer.places.map(p => {
+    const f = p.facts, where = f.district === "Unknown" ? "District unknown" : f.district;
+    return [`${f.type}, ${f.landmark}, ${where}`, `${p.points} points. ${p.reasons.join(", ")}.`];
+  });
+  const list = make("ol");
+  lines.forEach(([place, why]) => {
+    const item = make("li");
+    item.append(make("strong", "", place), make("div", "", why));
+    list.append(item);
+  });
+  const copy = make("button", "secondary", "Copy repair brief"), copied = make("p", "hint");
+  copy.type = "button";
+  copied.setAttribute("role", "status");
+  copy.onclick = async () => {
+    const text = [heading, `Made ${new Date().toLocaleString()}. ${counted}`, "",
+      ...lines.flatMap(([place, why], i) => [`${i + 1}. ${place}`, `   ${why}`]),
+      ...(answer.summary ? ["", `AI summary: ${answer.summary}`] : []), "", advice].join("\n");
+    try { await navigator.clipboard.writeText(text); copied.textContent = "Copied. Paste it into a message or document."; }
+    catch { copied.textContent = "The browser blocked copying. Select the words above and copy them."; }
+  };
+  $("brief").replaceChildren(make("h3", "", heading), make("p", "hint", `${counted} Our own rules give the points, not the AI.`), list,
+    make("p", "", answer.summary ? `AI summary: ${answer.summary}` : `No AI summary. ${answer.problem}`),
+    make("p", "advice", advice), copy, copied);
+  $("brief").hidden = false;
+}
+
+async function ask(question) {
+  hideBrief();
+  let run = askRun;
+  const buttons = document.querySelectorAll(".ask-form button, .examples button");
+  buttons.forEach(b => { b.disabled = true; });
+  $("askWords").textContent = "The AI is reading your question.";
+  try {
+    const { filters } = await api("/api/ask", { method: "POST", body: new URLSearchParams({ question }) });
+    if (run !== askRun) return;  // the officer changed something while waiting
+    if (!filters) {
+      $("askWords").textContent = "I can only answer questions about our reports. Ask about a district, hazard type, severity, status, date, landmark, or what to repair first.";
+      return;
+    }
+    FILTERS.forEach(id => { $(id).value = filters[id] || ""; });
+    await load();
+    changed();
+    run = askRun;
+    const about = filterWords(), found = `Filters set: ${about}. ${resultWords(shown.length)} on the map and in the list.`;
+    $("askWords").textContent = `${found} Ranking them now.`;
+    const answer = await api("/api/brief", { method: "POST", body: new URLSearchParams({ ids: shown.map(h => h.id).join(",") }) });
+    if (run !== askRun) return;
+    $("askWords").textContent = answer.places.length ? found : `${found} There is nothing open to repair here.`;
+    if (answer.places.length) drawBrief(answer, about);
+  } catch (err) {
+    if (run === askRun) $("askWords").textContent = err.message;
+  } finally { buttons.forEach(b => { b.disabled = false; }); }
+}
+if ($("ask")) {
+  $("ask").onsubmit = event => { event.preventDefault(); ask($("question").value); };
+  document.querySelectorAll(".examples button").forEach(b => {
+    b.onclick = () => { $("question").value = b.textContent; ask(b.textContent); };
+  });
+}
+
 function clearFilters() {
   FILTERS.forEach(id => { $(id).value = ""; });
   changed();
@@ -242,6 +321,7 @@ function fitMap() {
   if (shown.length) map.fitBounds(shown.map(h => [h.lat, h.lng]), { maxZoom: 15, padding: [40, 40] });
 }
 function changed() {
+  hideBrief();
   writeAddress(choices());
   if (!loaded) return;
   draw();

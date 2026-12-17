@@ -47,6 +47,15 @@ To try warnings without moving, open **Test drive without moving** on the Drive 
 
 On a hazard with a photo, an officer can press **Check a repair** and add a photo taken afterwards. The AI compares it with the newest report photo and suggests Looks repaired, Still damaged, Different place or Cannot tell. It never changes the status. If Groq fails, nothing is saved and no answer is shown. We have not measured how often it is right. Each check sends two photos, about 4,100 of Groq's 8,000 tokens a minute, so wait a minute between checks.
 
+## Ask RoadWatch
+
+Officers can ask a question at the top of the Reports page. The AI only turns it into our filters, and the server checks them against our lists. Our own code then ranks the open hazards, and the AI describes the top 5 in at most 80 words. A summary with a number that is not in our reports is not shown.
+
+- Points: severity (High 60, Medium 30, Low 10), 5 for each report up to 20, and 1 for each day open up to 20. Change `REPAIR_POINTS` in `app.py`.
+- A new question uses 2 Groq requests. The same question over the same reports uses none, until the next day changes the days open.
+- The AI can misread a question, so the page always shows which filters it set. One question can use only one district at a time.
+- The ranking is a planning aid, not an engineering inspection.
+
 ## Rules
 
 - Only Verified and In progress hazards give warnings.

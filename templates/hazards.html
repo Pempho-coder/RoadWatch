@@ -5,6 +5,24 @@
 <p class="lead">{% if officer %}Check each report, then mark it Verified so drivers get a warning. Mark it Fixed to stop the warning.{% else %}Drivers are warned about hazards that an officer has verified.{% endif %}</p>
 <p id="message" class="message" role="alert" hidden></p>
 
+{% if officer %}
+<section class="ask" aria-labelledby="askTitle">
+  <h2 id="askTitle">Ask RoadWatch</h2>
+  <form id="ask" class="ask-form" autocomplete="off">
+    <label for="question">Ask about our reports</label>
+    <input type="text" id="question" maxlength="200" placeholder="What should we repair first in Lilongwe?">
+    <button type="submit" id="askButton">Ask</button>
+  </form>
+  <div class="examples">
+    <button type="button" class="secondary">What should we repair first in Lilongwe?</button>
+    <button type="button" class="secondary">Show high severity potholes from the last 7 days</button>
+    <button type="button" class="secondary">Which flooding has been reported by 2 or more people?</button>
+  </div>
+  <p id="askWords" role="status"></p>
+  <div id="brief" hidden></div>
+</section>
+{% endif %}
+
 <details id="my-reports" class="mine">
   <summary id="mineTitle">My reports</summary>
   <ul id="mine" class="mine-list"><li>Reports you send from this device will appear here.</li></ul>

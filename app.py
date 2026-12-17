@@ -31,6 +31,14 @@ MALAWI = {"south": -17.2, "north": -9.3, "west": 32.6, "east": 36.0}
 MAP_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 AUDIO_TYPES = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/wav": "wav"}
 
+# What to repair first: points for each open hazard. Change the weights here.
+REPAIR_POINTS = {
+    "severity": {"High": 60, "Medium": 30, "Low": 10},
+    "each_report": 5, "most_for_reports": 20,
+    "each_day_open": 1, "most_for_days": 20,
+}
+TOP_PLACES = 5
+
 UPLOADS.mkdir(exist_ok=True)
 db.setup()
 for old in db.read("SELECT id, lat, lng FROM hazards WHERE district IS NULL"):  # reports from before districts
@@ -336,6 +344,62 @@ def list_hazards():
             h["reports"] = [r for r in reports if r["hazard_id"] == h["id"]]
             h["repairs"] = [r for r in repairs if r["hazard_id"] == h["id"]]
     return jsonify(hazards)
+
+
+# ---------- Ask RoadWatch ----------
+
+@app.post("/api/ask")
+@officer_only
+def ask():
+    """The AI only turns the question into filters. The page applies them."""
+    question = request.form.get("question", "").strip()[:200]
+    if not question:
+        raise Problem("Type a question first.")
+    limit("ask", 20, 10)
+    choices = {"district": districts.NAMES + [districts.UNKNOWN], "kind": ["hazard", "accident"],
+               "type": ai.HAZARD_TYPES, "severity": ai.SEVERITIES, "status": STATUSES + ["all"],
+               "date": ["1", "7", "30"], "people": ["2"]}
+    try:
+        return jsonify(filters=ai.read_question(question, choices))
+    except ai.AIError as err:
+        raise Problem(str(err), 503)
+
+
+def rank_places(hazards, today):
+    """Most urgent first, with the reason for every point. No AI here."""
+    ranked = []
+    for h in hazards:
+        days = max(0, (today - datetime.strptime(h["created"][:10], "%Y-%m-%d").date()).days)
+        count = h["report_count"]
+        severity = REPAIR_POINTS["severity"][h["severity"]]
+        reports = min(count * REPAIR_POINTS["each_report"], REPAIR_POINTS["most_for_reports"])
+        waiting = min(days * REPAIR_POINTS["each_day_open"], REPAIR_POINTS["most_for_days"])
+        ranked.append({
+            "id": h["id"], "points": severity + reports + waiting,
+            "reasons": [f"{h['severity']} severity: {severity} points",
+                        f"{count} {'report' if count == 1 else 'reports'}: {reports} points",
+                        f"open {days} {'day' if days == 1 else 'days'}: {waiting} points"],
+            "facts": {"type": h["hazard_type"], "severity": h["severity"], "district": h["district"],
+                      "landmark": h["landmark"], "report_count": count, "days_open": days}})
+    return sorted(ranked, key=lambda p: (-p["points"], -p["facts"]["days_open"], p["id"]))
+
+
+@app.post("/api/brief")
+@officer_only
+def repair_brief():
+    """Rank the open hazards the page is showing. The AI then describes the top ones in words."""
+    wanted = {int(n) for n in request.form.get("ids", "").split(",") if n.isdecimal() and len(n) < 12}
+    limit("brief", 20, 10)
+    hazards = db.read("SELECT h.*, (SELECT COUNT(*) FROM reports r WHERE r.hazard_id = h.id) AS report_count"
+                      " FROM hazards h WHERE h.status NOT IN ('Fixed', 'Rejected')")
+    ranked = rank_places([h for h in hazards if h["id"] in wanted], datetime.now().date())
+    places, summary, problem = ranked[:TOP_PLACES], "", ""
+    if places:
+        try:
+            summary = ai.write_summary([p["facts"] for p in places])
+        except ai.AIError as err:  # the ranking is our own code, so it is still shown
+            problem = str(err)
+    return jsonify(places=places, open=len(ranked), summary=summary, problem=problem)
 
 
 @app.post("/api/hazards/<int:hazard_id>")

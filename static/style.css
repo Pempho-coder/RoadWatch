@@ -112,6 +112,17 @@ summary { font-weight: 700; color: var(--green); cursor: pointer; margin-bottom:
 .districts .chosen { background: #e3efea; }
 .districts .chosen button { text-decoration: none; }
 .districts .chosen button::before { content: "\2713  "; }
+.ask { margin: 0 0 26px; padding: 18px 20px 12px; background: #fff; border: 3px solid var(--green); border-radius: 10px; }
+.ask-form { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; }
+.ask-form label { grid-column: 1 / -1; margin-top: 0; }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.examples button { font-weight: 600; font-size: 16px; text-align: left; min-height: 44px; }
+#brief { padding-top: 14px; border-top: 2px solid #d3dcd8; }
+#brief h3 { font-size: 20px; line-height: 1.25; margin: 0 0 6px; }
+#brief ol { margin: 0 0 12px; padding-left: 26px; }
+#brief li { margin-bottom: 8px; }
+#brief { overflow-wrap: anywhere; }
+#brief .advice { font-weight: 700; }
 .repair { margin-top: 16px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 560px; margin-bottom: 10px; }
 .pair figure { margin: 0; }

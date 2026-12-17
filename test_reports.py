@@ -1,10 +1,12 @@
 """Tests for districts and the Reports page. Run with:  python -m unittest
 They use a temporary database, so your real reports are never touched. They never call Groq."""
 import io
+import json
 import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
@@ -156,6 +158,85 @@ class RepairCheck(unittest.TestCase):
         self.web.post(f"/api/hazards/{self.hazard}/delete")
         self.assertFalse(photo.exists())
         self.assertEqual(db.read("SELECT * FROM repairs WHERE hazard_id = ?", (self.hazard,)), [])
+
+
+class AskRoadWatch(unittest.TestCase):
+    """Uses fake AI answers, so Groq is never called."""
+    def setUp(self):
+        app._recent.clear()
+        db.write("DELETE FROM ai_answers")
+        key = mock.patch("ai.has_key", return_value=True)
+        key.start()
+        self.addCleanup(key.stop)
+        self.web = app.app.test_client()
+        self.web.post("/api/login", data={"password": "test-password"})
+
+    def ask(self, question="What should we repair first in Lilongwe?"):
+        return self.web.post("/api/ask", data={"question": question})
+
+    def test_question_becomes_filters_and_is_sent_once(self):
+        with fake_groq('{"about_reports": true, "district": "Lilongwe", "date": 7}') as groq:
+            filters = self.ask().get_json()["filters"]
+            self.ask("what should we repair  first in lilongwe?")
+        self.assertEqual(groq.call_count, 1)
+        self.assertEqual({k: v for k, v in filters.items() if v}, {"district": "Lilongwe", "date": "7"})
+        self.assertIn('"Nkhata Bay"', groq.call_args.kwargs["json"]["messages"][0]["content"])
+
+    def test_only_our_own_values_are_accepted(self):
+        for wrong in ('"district": "Atlantis"', '"severity": "Extreme"', '"date": 90', '"landmark": "Airport"',
+                      '"district": ["Lilongwe"]'):
+            with fake_groq('{"about_reports": true, %s}' % wrong):
+                self.assertEqual(self.ask().status_code, 503, wrong)
+        with fake_groq('{"about_reports": true, "landmark": "city mall"}'):
+            self.assertEqual(self.ask("Potholes near City Mall").get_json()["filters"]["q"], "city mall")
+
+    def test_question_about_something_else(self):
+        with fake_groq('{"about_reports": false, "district": "Lilongwe"}'):
+            self.assertIsNone(self.ask("Who won the football?").get_json()["filters"])
+
+    def test_ranking_and_reasons(self):
+        base = {"hazard_type": "Pothole", "district": "Dedza", "landmark": "x"}
+        ranked = app.rank_places([
+            {**base, "id": 1, "severity": "Low", "report_count": 50, "created": "2025-01-01 08:00"},
+            {**base, "id": 2, "severity": "High", "report_count": 1, "created": "2026-12-17 08:00"},
+            {**base, "id": 3, "severity": "Medium", "report_count": 3, "created": "2026-12-07 08:00"}],
+            date(2026, 12, 17))
+        self.assertEqual([(p["id"], p["points"]) for p in ranked], [(2, 65), (3, 55), (1, 50)])
+        self.assertEqual(ranked[1]["reasons"], ["Medium severity: 30 points", "3 reports: 15 points", "open 10 days: 10 points"])
+
+    def brief(self):
+        ids = ",".join(str(h["id"]) for h in db.read("SELECT id FROM hazards"))
+        return self.web.post("/api/brief", data={"ids": ids}).get_json()
+
+    def test_brief_uses_open_places_and_never_private_words(self):
+        fixed = db.write("INSERT INTO hazards (hazard_type, severity, landmark, lat, lng, status, district, created, updated)"
+                         " VALUES ('Pothole', 'High', 'Fixed place', -14, 34, 'Fixed', 'Dedza', '2026-01-01 08:00', '')")[0]
+        with fake_groq('{"summary": "Start with the pothole at Old market."}') as groq:
+            answer = self.brief()
+            self.brief()
+        self.assertEqual(groq.call_count, 1)
+        self.assertEqual(answer["summary"], "Start with the pothole at Old market.")
+        self.assertNotIn(fixed, [p["id"] for p in answer["places"]])
+        self.assertLessEqual(len(answer["places"]), 5)
+        sent = groq.call_args.kwargs["json"]["messages"][1]["content"]
+        self.assertNotIn("private words", sent)
+        self.assertEqual(set(json.loads(sent)[0]),
+                         {"type", "severity", "district", "landmark", "report_count", "days_open"})
+
+    def test_bad_summary_is_not_shown_but_ranking_is(self):
+        for summary in ("It has 98765 reports.", "word " * 81, ""):
+            with fake_groq(json.dumps({"summary": summary})):
+                answer = self.brief()
+            self.assertEqual(answer["summary"], "")
+            self.assertTrue(answer["problem"] and answer["places"])
+
+    def test_public_cannot_ask(self):
+        public = app.app.test_client()
+        with fake_groq("{}") as groq:
+            self.assertEqual(public.post("/api/ask", data={"question": "x"}).status_code, 403)
+            self.assertEqual(public.post("/api/brief", data={"ids": "1"}).status_code, 403)
+            groq.assert_not_called()
+        self.assertNotIn('id="ask"', public.get("/reports").get_data(as_text=True))
 
 
 if __name__ == "__main__":
