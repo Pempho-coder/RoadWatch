@@ -360,6 +360,16 @@ def place_in_malawi(name):
     return lat, lng
 
 
+@app.get("/api/photos")
+def find_photos():
+    place = place_in_malawi("at")
+    limit("photos", 60, 10)
+    try:
+        return jsonify(maps.photos(place))
+    except maps.MapError as err:
+        raise Problem(str(err), 503)
+
+
 @app.get("/api/route")
 def find_route():
     start, end = place_in_malawi("from"), place_in_malawi("to")

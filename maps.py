@@ -1,5 +1,7 @@
-"""Place search and routes from free outside services. Every answer is saved, so we do not ask twice."""
+"""Place search, routes and photos from free outside services. Every answer is saved, so we do not ask twice."""
+import html
 import json
+import re
 import threading
 import time
 
@@ -10,9 +12,12 @@ import districts
 
 PLACE_SEARCH_URL = "https://nominatim.openstreetmap.org/search"
 ROUTE_URL = "https://router.project-osrm.org/route/v1/driving"
-SECONDS_BETWEEN = 1.1   # both services allow at most 1 request a second for the whole app
+PHOTO_URL = "https://commons.wikimedia.org/w/api.php"
+PHOTO_METRES = 1000     # how far from the place a photo can be
+MOST_PHOTOS = 3
+SECONDS_BETWEEN = 1.1   # the services allow at most 1 request a second for the whole app
 LONGEST_WAIT = 5        # if more people are waiting than this many seconds, say the service is busy
-KEEP_DAYS = {"place": 30, "route": 7}  # a saved route has someone's start in it, so it is deleted sooner
+KEEP_DAYS = {"place": 30, "route": 7, "photo": 30}  # a saved route has someone's start in it, so it is deleted sooner
 
 
 class MapError(Exception):
@@ -80,6 +85,44 @@ def search(text):
         return sorted(places, key=lambda p: p["area"].startswith("Middle of"))
 
     return ask_once("place", text.lower(), ask)
+
+
+def plain(value, most=80):
+    """Wikimedia sends names as HTML. Keep only the words."""
+    return " ".join(html.unescape(re.sub(r"<[^>]*>", " ", str(value or ""))).split())[:most]
+
+
+def tidy_photo(page):
+    """What the page needs from one Wikimedia photo, or None if it cannot be shown with its author and licence."""
+    info = (page.get("imageinfo") or [{}])[0]
+    about = {name: value.get("value") for name, value in (info.get("extmetadata") or {}).items()}
+    photo = {"image": info.get("thumburl") or "", "page": info.get("descriptionurl") or "",
+             "title": plain(re.sub(r"^File:|\.\w+$", "", page.get("title", ""))),
+             "author": plain(about.get("Artist")), "licence": plain(about.get("LicenseShortName"), 40)}
+    if photo["title"].startswith("Mapillary"):  # the rest of the name is only numbers
+        photo["title"] = "Street photo"
+    good = (info.get("mime") == "image/jpeg" and photo["author"] and photo["licence"]
+            and re.match(r"https://(upload|thumb)\.wikimedia\.org/", photo["image"])
+            and photo["page"].startswith("https://commons.wikimedia.org/"))
+    return photo if good else None
+
+
+def photos(place):
+    """Up to 3 free photos taken near a (lat, lng) place, nearest first."""
+    spot = f"{place[0]:.4f}|{place[1]:.4f}"
+
+    def ask():
+        code, found = get_json("photo service", PHOTO_URL, headers={"User-Agent": "road-hazard-map/1.0"}, params={
+            "action": "query", "format": "json", "formatversion": 2, "generator": "geosearch", "ggscoord": spot,
+            "ggsradius": PHOTO_METRES, "ggslimit": 20, "ggsnamespace": 6, "prop": "imageinfo",
+            "iiprop": "url|mime|extmetadata", "iiurlwidth": 480, "iiextmetadatafilter": "Artist|LicenseShortName"})
+        if code != 200 or not isinstance(found, dict) or "error" in found:
+            print("photo service error:", code)
+            raise MapError("The photo service is not working right now.")
+        pages = sorted(found.get("query", {}).get("pages", []), key=lambda p: p.get("index", 99))
+        return [photo for photo in map(tidy_photo, pages) if photo][:MOST_PHOTOS]
+
+    return ask_once("photo", spot, ask)
 
 
 def route(start, end):

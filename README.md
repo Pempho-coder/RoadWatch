@@ -60,13 +60,18 @@ Officers can ask a question at the top of the Reports page. The AI only turns it
 - The AI can misread a question, so the page always shows which filters it set. One question can use only one district at a time.
 - The ranking is a planning aid, not an engineering inspection.
 
-## Drive page: search and route
+## Drive page
 
 - Common places and nicknames, such as BICC, come from `static/places.json` and appear while you type. Add your own there. Other places are searched on Nominatim only when you press Search.
-- The route comes from the free OSRM demo server. Place answers are saved for 30 days and routes for 7 days in `roadwatch.db`.
+- The route comes from the free OSRM demo server. Place and photo answers are saved for 30 days and routes for 7 days in `roadwatch.db`.
 - A verified hazard within 30 metres of the route's line counts as on the route (`ON_ROUTE_METRES` in `app.py`).
 - Car and motorbike use OSRM's car time. Minibus is 1.5 times that, which is our own guess (`TRAVEL_TIMES` in `app.py`). Traffic and waiting are not included.
-- **Not built yet (step 2):** warnings measured along the route, a test drive on the route, and photos of the place. Until then, driving to a destination uses the same direction rule as driving without one.
+- On a chosen route, each verified hazard on it warns once, 300 metres ahead **measured along the road**. Hazards that are not on the route stay quiet.
+- More than 60 metres off the route for 3 GPS readings, or driving back along it: the page says so, and warns by direction until the driver returns. A passenger can press **Find a new route**, at most once every 30 seconds.
+- After arriving, warnings stay on until Stop is pressed.
+- **Test drive** moves a simulated car along the same route at 60 km/h. It always says it is simulated.
+- Up to 3 photos taken within 1 km come from Wikimedia Commons, with author and licence. Many places in Malawi have none. They can be old, or show something else nearby.
+- Driving without a destination works as before, by distance and direction.
 
 ## Rules
 
@@ -85,7 +90,7 @@ Officers can ask a question at the top of the Reports page. The AI only turns it
 - My reports is kept in the browser. It is lost if the browser's data is cleared, and other people who use the same device can see it.
 - The Accident filter finds nothing yet. Accident reports come in part 4 of `BUILD_PLAN.md`.
 - The CSV file contains people's descriptions, so share it with care.
-- Distance is measured in a straight line, not along the road. A hazard on a nearby parallel road can give a warning, and a sharp bend can make one late.
+- Without a destination, distance is measured in a straight line, not along the road. A hazard on a nearby parallel road can give a warning, and a sharp bend can make one late.
 - The Drive page must stay open with the screen on. GPS stops if the phone locks.
 - Warnings pause when GPS is worse than 100 metres.
 - Spoken Chichewa is recorded but not turned into text.

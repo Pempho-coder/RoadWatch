@@ -67,6 +67,25 @@ class Maps(unittest.TestCase):
                 self.assertEqual(self.web.get(route).status_code, 503)
         self.assertEqual(db.read("SELECT * FROM map_answers"), [])
 
+    def test_photos_need_an_author_and_a_licence(self):
+        def page(index, mime="image/jpeg", image="https://upload.wikimedia.org/a.jpg", **about):
+            about = {"Artist": '<a href="x">Ann &amp; Co</a>', "LicenseShortName": "CC BY 4.0", **about}
+            return {"index": index, "title": f"File:Photo {index}.jpg", "imageinfo": [{
+                "mime": mime, "thumburl": image, "descriptionurl": "https://commons.wikimedia.org/wiki/File:a",
+                "extmetadata": {k: {"value": v} for k, v in about.items()}}]}
+        pages = [page(9), page(8), page(7, image="https://thumb.wikimedia.org/a.jpg"), page(6), page(1, mime="image/svg+xml"), page(2, Artist=""),
+                 page(3, LicenseShortName=""), page(4, image="https://bad.example/a.jpg")]
+        with fake_reply({"query": {"pages": pages}}) as service:
+            found = self.web.get("/api/photos?at=-13.95,33.79").get_json()
+            self.web.get("/api/photos?at=-13.95,33.79")
+        self.assertEqual(service.call_count, 1)
+        self.assertEqual([p["title"] for p in found], ["Photo 6", "Photo 7", "Photo 8"])
+        self.assertEqual((found[0]["author"], found[0]["licence"]), ("Ann & Co", "CC BY 4.0"))
+        with fake_reply({"batchcomplete": True}):
+            self.assertEqual(self.web.get("/api/photos?at=-14.5,34.5").get_json(), [])  # no photos there
+        with fake_reply({"error": {}}):
+            self.assertEqual(self.web.get("/api/photos?at=-15,34.5").status_code, 503)
+
     def test_wrong_places_never_reach_the_service(self):
         with fake_reply(ROUTE) as service:
             for query in ("from=&to=", "from=1,2,3&to=-14,34", "from=nan,nan&to=-14,34", "from=51.5,0.1&to=-14,34"):

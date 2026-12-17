@@ -139,10 +139,32 @@ function choose(place) {
   showPanel("place");
   $("placeName").focus({ preventScroll: true });
   findRoute();
+  findPhotos(place);
   if (!start) {
     map.setView(place, 14);
     if (!picking) locate();
   }
+}
+async function findPhotos(place) {
+  $("photos").replaceChildren();
+  $("photoWords").textContent = "Looking for photos.";
+  try {
+    const list = await api(`/api/photos?at=${place.lat},${place.lng}`);
+    if (place !== destination) return;
+    $("photoWords").textContent = list.length ? "Free photos from Wikimedia Commons. They may be old." : "No free photos of this area yet";
+    $("photos").replaceChildren(...list.map(photo => {
+      const figure = make("figure"), link = make("a"), img = make("img");
+      link.href = photo.page;
+      link.target = "_blank";
+      link.rel = "noopener";
+      img.src = photo.image;
+      img.alt = photo.title;
+      img.loading = "lazy";
+      link.append(img);
+      figure.append(link, make("figcaption", "hint", `${photo.title}. By ${photo.author}. ${photo.licence}.`));
+      return figure;
+    }));
+  } catch { if (place === destination) $("photoWords").textContent = "Photos could not be loaded. The map and warnings still work."; }
 }
 function clearTrip() {
   routeRun++;
